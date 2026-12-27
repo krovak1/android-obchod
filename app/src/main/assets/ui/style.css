@@ -174,4 +174,4 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .sk{background:linear-gradient(100deg,var(--sf) 40%,var(--sf2) 50%,var(--sf) 60%) 0 0/300% 100%;animation:sk 1.3s infinite linear;border-radius:20px}@keyframes sk{from{background-position:120% 0}to{background-position:-20% 0}}
 @media(min-width:760px){.lst{display:grid;grid-template-columns:1fr 1fr}.page>*{max-width:900px;margin-left:auto;margin-right:auto}.box{margin-left:auto;margin-right:auto}.shots button,.pc{height:270px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
-@media(max-width:370px){.li{gap:10px}.li .ic{width:48px;height:48px;border-radius:12px}.btn{padding:0 13px;font-size:13px}.btn.big{font-size:14px;padding:0 8px}.chart{grid-auto-columns:95%}.err,.news{margin-left:0}.chip{padding:0 13px}}
+@media(max-width:370px){.li{gap:10px}.li .ic{width:48px;height:48px;border-radius:12px}.btn{padding:0 13px;font-size:13px}.btn.big{font-size:14px;padding:0 8px}.chart{grid-auto-columns:95%}.err{padding-left:14px}.news{margin-left:14px}.chip{padding:0 13px}}
