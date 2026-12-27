@@ -89,7 +89,7 @@ function button(a) {
   if (a.status === NONE) return `<button class="btn sec" data-do="install" data-id="${esc(a.id)}">Instalovat</button>`;
   return a.self ? '' : `<button class="btn sec" data-do="open" data-id="${esc(a.id)}">Otevřít</button>`;
 }
-const li = (a, sub, no) => `<div class="li" role="button" tabindex="0" data-do="app" data-id="${esc(a.id)}">${no ? `<span class="no">${no}</span>` : ''}${icon(a)}<span class="t"><b>${esc(a.name)}</b><span class="sub" style="display:block">${esc(sub ?? a.tagline)}</span>${meta(a)}</span>${button(a)}</div>`;
+const li = (a, sub, no) => `<div class="li" data-do="app" data-id="${esc(a.id)}">${no ? `<span class="no">${no}</span>` : ''}${icon(a)}<span class="t"><b role="button">${esc(a.name)}</b><span class="sub" style="display:block">${esc(sub ?? a.tagline)}</span>${meta(a)}</span>${button(a)}</div>`;
 const tile = (a, sub) => `<button class="tile press" data-do="app" data-id="${esc(a.id)}">${icon(a)}<b>${esc(a.name)}</b><span class="sub" style="display:block">${sub}</span></button>`;
 const shelf = (t, l, f, all) => l.length ? `<h2>${t}${all ? `<button data-do="all" data-id="${all}">Vše</button>` : ''}</h2><div class="row" data-keep="${esc(t)}">${l.map(a => tile(a, f ? f(a) : esc(a.rating ? num(a.rating.avg) + ' ★' : size(a.latest.size)))).join('')}</div>` : '';
 const empty = (i, t, s, b = '') => `<div class="empty">${ico(i)}<b>${t}</b>${s}${b}</div>`;
@@ -354,7 +354,7 @@ document.addEventListener('click', e => {
   if (b.tagName === 'BUTTON') A.tick();
   DO[b.dataset.do](b.dataset.id, +b.dataset.i);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter') { if (e.target.id === 'q') e.target.blur(); else if (e.target.matches('.li')) e.target.click(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') e.target.blur(); });
 
 refresh();
 A.ready();
