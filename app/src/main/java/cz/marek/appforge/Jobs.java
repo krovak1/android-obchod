@@ -161,7 +161,7 @@ final class Jobs {
         if (!sha.isEmpty() && !Store.sha(f).equals(sha)) { f.delete(); throw new Stop("sha", "Stažený soubor je poškozený. Zkuste to znovu."); }
 
         PackageManager m = c.getPackageManager();
-        int flag = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        int flag = PackageManager.GET_SIGNATURES | (Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : 0);
         PackageInfo n = m.getPackageArchiveInfo(f.getPath(), flag);
         if (n == null) { f.delete(); throw new Stop("apk", "Soubor není platná aplikace, nebo potřebuje novější Android."); }
         if (n.applicationInfo != null && n.applicationInfo.minSdkVersion > Build.VERSION.SDK_INT) throw new Stop("sdk", "Aplikace potřebuje novější Android, než je v tomto telefonu.");
@@ -170,7 +170,7 @@ final class Jobs {
         try { have = m.getPackageInfo(n.packageName, flag); } catch (PackageManager.NameNotFoundException ignored) { }
         if (have != null) {
             Set<Signature> x = sign(n), y = sign(have);
-            if (!x.isEmpty() && !y.isEmpty() && !x.equals(y)) throw new Stop("sign", "Verze v telefonu je podepsaná jiným klíčem, Android ji neumí přepsat. Odinstalujte ji a nainstalujte znovu. Data v aplikaci se tím smažou.");
+            if (!x.isEmpty() && !y.isEmpty() && java.util.Collections.disjoint(x, y)) throw new Stop("sign", "Verze v telefonu je podepsaná jiným klíčem, Android ji neumí přepsat. Odinstalujte ji a nainstalujte znovu. Data v aplikaci se tím smažou.");
             if (code(n) < code(have)) throw new Stop("old", "V telefonu je novější sestavení než na GitHubu.");
         }
         if (j.stop) throw new Stop("cancel", "");
@@ -184,8 +184,9 @@ final class Jobs {
     @SuppressWarnings("deprecation")
     private static Set<Signature> sign(PackageInfo p) {
         Signature[] s = null;
-        if (Build.VERSION.SDK_INT >= 28) { SigningInfo i = p.signingInfo; if (i != null) s = i.hasMultipleSigners() ? i.getApkContentsSigners() : i.getSigningCertificateHistory(); }
-        else s = p.signatures;
+        SigningInfo i = Build.VERSION.SDK_INT >= 28 ? p.signingInfo : null;
+        if (i != null) s = i.hasMultipleSigners() ? i.getApkContentsSigners() : i.getSigningCertificateHistory();
+        if (s == null || s.length == 0) s = p.signatures;       // Android 9 a 10 u staženého souboru signingInfo nevyplní
         return s == null ? new HashSet<>() : new HashSet<>(Arrays.asList(s));
     }
 
