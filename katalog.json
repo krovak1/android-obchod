@@ -1,0 +1,23 @@
+{
+  "_": "Doplňky obchodu. Aplikace si tenhle soubor čte přímo z GitHubu, takže změna se projeví bez nové verze. Nové aplikace sem psát nemusíte, obchod je najde sám.",
+  "skryte": ["fit-widgety"],
+  "aplikace": {
+    "audioforge-android": { "balicek": "cz.marek.audioforge" },
+    "newsforge": { "balicek": "cz.marek.newsforge", "zmeny": "android/CHANGELOG.md" },
+    "tvwatch-android": { "balicek": "cz.marek.tvwatch" },
+    "kinosal-android": { "balicek": "cz.marek.kinosal" },
+    "casovaosa-android": { "balicek": "cz.marek.casovaosa" },
+    "pruvodka-android": { "balicek": "cz.hornbach.pruvodkazbozi" },
+    "alchymie": { "balicek": "cz.chromy.alchymie" },
+    "tiskanek": { "balicek": "cz.krovak.tiskanek", "deti": true },
+    "matematikanek": { "balicek": "cz.krovak.matematikanek", "deti": true },
+    "mazlicek": { "balicek": "cz.krovak.mazlicek", "deti": true, "obrazky": [
+      ["app/src/main/assets/img/r/l_kuchyn.webp", "Kuchyně"], ["app/src/main/assets/img/r/l_koupelna.webp", "Koupelna"] ] },
+    "farma-zvirat": { "balicek": "cz.marekchromy.farmazvirat" },
+    "mujdoom": { "balicek": "cz.krovak1.mujdoom" },
+    "zahrada": { "balicek": "cz.krovak1.zahrada" },
+    "lomnice": { "balicek": "cz.krovak1.lomnice", "obrazky": [
+      ["assets/titul/namesti.jpg", "Náměstí"], ["assets/titul/dron.jpg", "Dron nad městem"], ["assets/titul/lidi.jpg", "Obyvatelé"], ["assets/titul/kino.jpg", "Kino"] ] },
+    "android-obchod": { "balicek": "cz.marek.appforge" }
+  }
+}

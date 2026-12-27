@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Zkouška v emulátoru: seznam, opravdová instalace, aktualizace, nová aplikace, jiný podpis, limit API.
+API=$1; PKG=cz.marek.appforge; HRA=cz.chromy.alchymie; FAILED=0; mkdir -p shots
+ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "shots/$1.xml" >/dev/null 2>&1; }
+text() { python3 scripts/ci_ui.py texts "shots/$1.xml"; }
+shot() {
+  adb exec-out screencap -p > "shots/$1.png" 2>/dev/null; ui "$1"; echo "OBRAZOVKA $1: $(text "$1")"
+}
+fail() { echo "::error title=API $API: $1::$(echo "$2" | tr '\n' ' ' | cut -c1-900)"; FAILED=1; }
+has() { local n; for n in 1 2 3 4 5 6; do text "$1" | grep -qF "$2" && return 0; sleep 3; ui "$1"; done; fail "Na obrazovce $1 chybí: $2" "$(text "$1")"; return 1; }
+tap() { local xy n; for n in 1 2 3 4 5; do xy=$(python3 scripts/ci_ui.py find "shots/$2.xml" "$1" "$3"); [ -n "$xy" ] && { adb shell input tap $xy; return 0; }; sleep 3; ui "$2"; done; fail "Nenalezeno: $1" "$2: $(text "$2")"; return 1; }
+crash() { local f; f=$(adb logcat -d | grep -A 40 "FATAL EXCEPTION" | head -80); if echo "$f" | grep -q "$PKG"; then fail "PÁD: $1" "$(echo "$f" | grep -E 'Caused by|Exception|Error|at cz\.marek' | awk '!s[$0]++' | head -14)"; fi; adb shell pidof $PKG >/dev/null || fail "Aplikace neběží: $1" ""; }
+start() { adb shell "am start -W -n $PKG/.MainActivity --es base http://10.0.2.2:8099 ${1:-}" >/dev/null; sleep "${2:-8}"; }
+faze() { curl -s "http://127.0.0.1:8099/faze/$1" >/dev/null; }
+# systémový dotaz na instalaci
+potvrd() { local n xy t; for n in $(seq 12); do ui sys; t=$(text sys); for b in "Update anyway" "Update" "Install"; do xy=$(python3 - "$b" <<'P'
+import re, sys, xml.etree.ElementTree as E
+try: r = E.parse("shots/sys.xml").getroot()
+except Exception: sys.exit()
+for n in r.iter("node"):
+    if "installer" in (n.get("package") or "") and (n.get("text") or "").strip().lower() == sys.argv[1].lower():
+        a = list(map(int, re.findall(r"\d+", n.get("bounds")))); print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
+P
+); [ -n "$xy" ] && { echo "SYSTÉM: $t → $b"; adb shell input tap $xy; return 0; }; done; sleep 2; done; echo "SYSTÉM se neptal: $t"; return 1; }
+je() { local n; for n in $(seq 15); do adb shell pm path $HRA 2>/dev/null | grep -q package && return 0; sleep 2; done; return 1; }
+
+adb install -r debug.apk || { fail "Instalace obchodu" ""; exit 1; }
+adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
+adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow
+[ "$API" -ge 33 ] && adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb logcat -c; faze 1
+
+start "" 14; crash "první spuštění"; shot 01-domu; has 01-domu "Alchymie"; has 01-domu "Domů"
+start "--es go app/alchymie" 4; shot 02-detail; has 02-detail "Nainstalovat"; has 02-detail "1.0.3"; has 02-detail "4,0"
+tap "Nainstalovat" 02-detail; potvrd || fail "Systém nenabídl instalaci" "$(adb logcat -d -s AppForge | tail -5)"
+je || fail "Hra se nenainstalovala" "$(adb logcat -d -s AppForge | tail -8)"
+sleep 4; shot 03-nainstalovano; has 03-nainstalovano "Otevřít"; has 03-nainstalovano "Odinstalovat"; crash "instalace"
+
+# vyšla nová verze a na GitHubu přibyla úplně nová aplikace; zjistí se to samo na pozadí
+faze 2; adb shell input keyevent 3; sleep 2
+adb shell cmd jobscheduler run -f $PKG 7; sleep 14; crash "kontrola na pozadí"
+N=$(adb shell dumpsys notification --noredact | tr -d '\r'); echo "$N" | grep -E "android.title=|tickerText" | sort -u | head
+echo "$N" | grep -q "Nová aplikace: Pokusník" || fail "Chybí oznámení nové aplikace" "$(adb logcat -d -s AppForge | tail -8)"
+echo "$N" | grep -q "Aktualizace: Alchymie 1.0.4" || fail "Chybí oznámení aktualizace" "$(adb logcat -d -s AppForge | tail -8)"
+start "--es go moje" 5; shot 04-moje; has 04-moje "1.0.3 → 1.0.4"
+tap "Aktualizovat" 04-moje; [ "$API" -lt 31 ] && potvrd
+sleep 9; [ "$API" -ge 31 ] && ui sys && text sys | grep -qi "update this app" && { echo "Android $API se ptal i na tichou aktualizaci"; potvrd; sleep 6; }
+shot 05-aktualni; has 05-aktualni "Všechno je aktuální"; has 05-aktualni "Verze 1.0.4"
+start "--es go app/uplne-nova" 4; shot 06-nova; has 06-nova "Pokusník"; has 06-nova "na webu ještě není"
+
+# verze podepsaná jiným klíčem: srozumitelná chyba, stará verze zůstane
+faze 3; tap "Zpět" 06-nova; sleep 2; ui 07; tap "Zkontrolovat GitHub" 07; sleep 9; start "--es go moje" 4; shot 07; has 07 "1.0.4 → 1.0.5"
+tap "Aktualizovat" 07; sleep 8; shot 08-podpis; has 08-podpis "jiným klíčem"; has 08-podpis "Odinstalovat starou verzi"
+
+# čistý obchod při vyčerpaném limitu API: čte webové stránky vydání
+faze 4; adb shell pm clear $PKG >/dev/null; [ "$API" -ge 33 ] && adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+start "" 16; shot 09-limit; has 09-limit "Alchymie"; crash "limit"
+adb shell input tap 10 10; start "--es go app/alchymie" 3; adb shell input keyevent 4; sleep 2; crash "zpět"
+
+adb logcat -d -s AppForge | tail -60
+exit $FAILED

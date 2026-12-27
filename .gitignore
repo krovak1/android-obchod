@@ -1,0 +1,14 @@
+.gradle/
+build/
+dist/
+local.properties
+.idea/
+*.iml
+shots/
+debug.apk
+# podpisový klíč sem nikdy nepatří
+*.jks
+*.keystore
+klic/
+heslo.txt
+KEYSTORE*
