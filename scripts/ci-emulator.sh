@@ -5,6 +5,13 @@ ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdca
 text() { python3 scripts/ci_ui.py texts "shots/$1.xml"; }
 shot() {
   adb exec-out screencap -p > "shots/$1.png" 2>/dev/null; ui "$1"; echo "OBRAZOVKA $1: $(text "$1")"
+  python3 - "$1" "$API" <<'P'
+import base64, io, sys
+from PIL import Image
+im = Image.open(f"shots/{sys.argv[1]}.png").convert("RGB"); im = im.resize((420, im.height * 420 // im.width)); b = io.BytesIO(); im.save(b, "WEBP", quality=60)
+s = base64.b64encode(b.getvalue()).decode()
+for i in range(0, len(s), 8000): print("SNIMEK", f"{sys.argv[2]}-{sys.argv[1]}", i // 8000, s[i:i + 8000])
+P
 }
 fail() { echo "::error title=API $API: $1::$(echo "$2" | tr '\n' ' ' | cut -c1-900)"; FAILED=1; }
 has() { local n; for n in 1 2 3 4 5 6; do text "$1" | grep -qF "$2" && return 0; sleep 3; ui "$1"; done; fail "Na obrazovce $1 chybí: $2" "$(text "$1")"; return 1; }
