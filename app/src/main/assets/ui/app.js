@@ -32,11 +32,14 @@ const P = {
   bag: 'M6 7.500h12a1.500 1.500 0 0 1 1.500 1.400l.8 9.400a2.500 2.500 0 0 1-2.500 2.700H6.200a2.500 2.500 0 0 1-2.500-2.700l.8-9.400A1.500 1.500 0 0 1 6 7.500zm5 2.500v4H8.700l3.300 3.400 3.300-3.400H13v-4zM8 7V5.800a4 4 0 0 1 8 0V7h-1.800V5.800a2.200 2.200 0 0 0-4.400 0V7z',
 };
 const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${P[k]}"/></svg>`;
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const key = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const tint = a => /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : `hsl(${hue(a.name)} 55% 45%)`;
-const grad = a => `background:linear-gradient(135deg,${tint(a)},color-mix(in srgb,${tint(a)} 45%,#0b1220))`;
+function grad(a) {      // barva aplikace přecházející do tmavší
+  const t = tint(a), m = t.match(/^#(..)(..)(..)$/);
+  return `background:linear-gradient(135deg,${t},${m ? 'rgb(' + [m[1], m[2], m[3]].map((x, i) => Math.round(parseInt(x, 16) * .45 + [11, 18, 32][i] * .55)) + ')' : `hsl(${hue(a.name)} 45% 24%)`})`;
+}
 const plural = (n, a, b, c) => n + ' ' + (n === 1 ? a : n > 1 && n < 5 ? b : c);
 const size = b => !b ? '' : b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' kB' : b < 1e9 ? (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB' : (b / 1e9).toFixed(1).replace('.', ',') + ' GB';
 const num = x => x.toFixed(1).replace('.', ',');
@@ -51,6 +54,7 @@ const when = t => { if (!t) return 'ještě neproběhla'; const m = Math.round((
 const shown = () => S.apps.filter(a => !a.self);
 const byDate = l => [...l].sort((a, b) => b.latest.date.localeCompare(a.latest.date));
 const byDl = l => [...l].sort((a, b) => b.dl - a.dl);
+const avg = a => a.rating ? a.rating.avg : 0;
 const ups = () => S.apps.filter(a => a.status === UPDATE);
 const get = id => S.apps.find(a => a.id === id);
 const busyJob = id => S.jobs[id] && S.jobs[id].state !== 'error';
@@ -89,7 +93,7 @@ function button(a) {
   if (a.status === NONE) return `<button class="btn sec" data-do="install" data-id="${esc(a.id)}">Instalovat</button>`;
   return a.self ? '' : `<button class="btn sec" data-do="open" data-id="${esc(a.id)}">Otevřít</button>`;
 }
-const li = (a, sub, no) => `<div class="li" data-do="app" data-id="${esc(a.id)}">${no ? `<span class="no">${no}</span>` : ''}${icon(a)}<span class="t"><b role="button">${esc(a.name)}</b><span class="sub" style="display:block">${esc(sub ?? a.tagline)}</span>${meta(a)}</span>${button(a)}</div>`;
+const li = (a, sub, no) => `<div class="li" data-do="app" data-id="${esc(a.id)}">${no ? `<span class="no">${no}</span>` : ''}${icon(a)}<span class="t"><b role="button">${esc(a.name)}</b><span class="sub" style="display:block">${esc(sub == null ? a.tagline : sub)}</span>${meta(a)}</span>${button(a)}</div>`;
 const tile = (a, sub) => `<button class="tile press" data-do="app" data-id="${esc(a.id)}">${icon(a)}<b>${esc(a.name)}</b><span class="sub" style="display:block">${sub}</span></button>`;
 const shelf = (t, l, f, all) => l.length ? `<h2>${t}${all ? `<button data-do="all" data-id="${all}">Vše</button>` : ''}</h2><div class="row" data-keep="${esc(t)}">${l.map(a => tile(a, f ? f(a) : esc(a.rating ? num(a.rating.avg) + ' ★' : size(a.latest.size)))).join('')}</div>` : '';
 const empty = (i, t, s, b = '') => `<div class="empty">${ico(i)}<b>${t}</b>${s}${b}</div>`;
@@ -120,7 +124,7 @@ function home() {
     + shelf('Multimédia', all.filter(a => a.cat === 'media'), null, 'media')
     + shelf('Práce a nástroje', all.filter(a => a.cat !== 'games' && a.cat !== 'media'));
 }
-const SORTS = { new: ['Nejnovější', byDate], dl: ['Nejstahovanější', byDl], best: ['Nejlépe hodnocené', l => [...l].sort((a, b) => (b.rating?.avg || 0) - (a.rating?.avg || 0) || b.dl - a.dl)], az: ['A–Z', l => [...l].sort((a, b) => a.name.localeCompare(b.name, 'cs'))] };
+const SORTS = { new: ['Nejnovější', byDate], dl: ['Nejstahovanější', byDl], best: ['Nejlépe hodnocené', l => [...l].sort((a, b) => avg(b) - avg(a) || b.dl - a.dl)], az: ['A–Z', l => [...l].sort((a, b) => a.name.localeCompare(b.name, 'cs'))] };
 const chips = (o, on, k) => `<div class="chips" data-keep="${k}">${Object.entries(o).map(([id, t]) => `<button class="chip ${id === on ? 'on' : ''}" data-do="${k}" data-id="${id}">${t}</button>`).join('')}</div>`;
 const sorts = () => chips(Object.fromEntries(Object.entries(SORTS).map(([k, v]) => [k, v[0]])), sort, 'sort');
 function listing(l) { return `<div class="lst">${SORTS[sort][1](l).map(a => li(a)).join('')}</div>`; }
@@ -214,14 +218,14 @@ function detail(a) {
   <h2>O aplikaci</h2><div class="tx"><p style="color:var(--tx)">${esc(a.tagline || 'Autor zatím popis nenapsal.')}</p>${a.features.length ? `<ul>${a.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>
   <h2>Co je nového <small>${esc(L.ver)}${L.pre ? ', zkušební verze' : ''}</small></h2><div class="tx" data-log="${esc(a.id)}">${logs[a.id] || ''}</div>
   <h2>Hodnocení</h2>${r ? `<div class="rt"><div><div class="n">${num(r.avg)}</div>${stars(r.avg)}</div><div class="hist">${[5, 4, 3, 2, 1].map(n => `<div>${n}<s><i class="grad" style="width:${r.hist[n - 1] / r.count * 100}%"></i></s></div>`).join('')}</div></div>` : '<div class="tx">Zatím nikdo veřejně nehodnotil. Buďte první.</div>'}
-  <div class="box"><b>${a.mine ? 'Vaše hodnocení' : 'Jak se vám líbí?'}</b><div class="pick">${[1, 2, 3, 4, 5].map(n => `<button class="${a.mine && n <= a.mine.stars ? 'on' : ''}" data-do="rate" ${id} data-i="${n}" aria-label="${plural(n, 'hvězdička', 'hvězdičky', 'hvězdiček')}">${ico('star')}</button>`).join('')}</div>${a.mine?.text ? `<p class="sub" style="white-space:normal">${esc(a.mine.text)}</p>` : ''}</div>
+  <div class="box"><b>${a.mine ? 'Vaše hodnocení' : 'Jak se vám líbí?'}</b><div class="pick">${[1, 2, 3, 4, 5].map(n => `<button class="${a.mine && n <= a.mine.stars ? 'on' : ''}" data-do="rate" ${id} data-i="${n}" aria-label="${plural(n, 'hvězdička', 'hvězdičky', 'hvězdiček')}">${ico('star')}</button>`).join('')}</div>${a.mine && a.mine.text ? `<p class="sub" style="white-space:normal">${esc(a.mine.text)}</p>` : ''}</div>
   ${r ? r.reviews.map(v => `<div class="rev"><div class="w"><span class="av" style="background:hsl(${hue(v.who)} 45% 42%)">${esc(v.who[0].toUpperCase())}</span><div><b>${esc(v.who)}</b><div class="meta">${stars(v.stars)} ${day(v.date)}</div></div></div>${v.text ? `<div class="tx" style="padding:6px 0 0">${esc(v.text)}</div>` : ''}</div>`).join('') : ''}
   <h2>Podrobnosti</h2><div class="tb"><span>Verze</span><span>${esc(L.ver)}</span>${a.have ? `<span>V telefonu</span><span>${esc(a.have)}</span>` : ''}<span>Vydáno</span><span>${day(L.date)}</span>${L.file ? `<span>Soubor</span><span>${esc(L.file)}</span>` : ''}${a.pkg ? `<span>Balíček</span><span>${esc(a.pkg)}</span>` : ''}</div>
   <div class="act" style="padding-top:16px">${a.manual ? `<button class="btn sec big" data-do="url" data-id="${esc(a.manual)}">Návod</button>` : ''}<button class="btn sec big" data-do="url" data-id="https://github.com/krovak1/${esc(a.repo)}">GitHub</button></div>
   ${a.history.length > 1 ? `<h2>Starší verze</h2>${a.history.slice(1, 9).map(h => `<button class="ver" data-do="url" data-id="${esc(h.page)}"><span>${esc(h.ver)}${h.pre ? ' <span class="sub">zkušební</span>' : ''}</span><span class="sub">${day(h.date)}</span></button>`).join('')}` : ''}`;
 }
 function settings() {
-  const on = (k, d) => (S.set[k] ?? (d ? '1' : '0')) === '1', me = S.apps.find(a => a.self), th = S.set.theme || 'dark', h = S.set.hours || '6';
+  const on = (k, d) => (k in S.set ? S.set[k] : d ? '1' : '0') === '1', me = S.apps.find(a => a.self), th = S.set.theme || 'dark', h = S.set.hours || '6';
   const sw = (k, d, t, s) => `<button class="opt" role="switch" aria-checked="${on(k, d)}" data-do="toggle" data-id="${k}" data-i="${on(k, d) ? 0 : 1}"><span class="t"><b>${t}</b><span class="sub" style="white-space:normal">${s}</span></span><span class="sw ${on(k, d) ? 'on' : ''}"></span></button>`;
   return `<div class="bar"><button class="ib" data-do="back" aria-label="Zpět">${ico('back')}</button><b>Nastavení</b></div>
   <h2>Vzhled</h2><div class="ths" data-keep="ths">${[['system', ['Podle telefonu', 1, '#0D1014', , , , , , , , '#14B8A6', '#0EA5E9']], ...Object.entries(TH)].map(([k, t]) => `<button class="th ${k === th ? 'on' : ''}" data-do="theme" data-id="${k}"><i style="background:${k === 'system' ? 'linear-gradient(110deg,#0D1014 50%,#F3F5F8 50%)' : t[2]};--g:linear-gradient(90deg,${t[10]},${t[11]})"></i>${t[0]}</button>`).join('')}</div>
@@ -280,7 +284,7 @@ function theme() {
   KEYS.forEach((v, i) => document.documentElement.style.setProperty('--' + v, t[i + 2] || '#fff'));
   A.bars(!!t[1], t[2]);
 }
-matchMedia('(prefers-color-scheme:light)').addEventListener('change', () => { theme(); });
+matchMedia('(prefers-color-scheme:light)').onchange = theme;
 function refresh() {
   const r = A.state(); if (r === raw) return;
   const was = S.apps; raw = r; S = JSON.parse(r);
@@ -328,7 +332,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wa
 let draft = 0;
 function rateSheet(a, n) {
   draft = n;
-  const old = $('#sheet textarea'), t = old ? old.value : a.mine?.text || '';
+  const old = $('#sheet textarea'), t = old ? old.value : a.mine && a.mine.text || '';
   openSheet(`<h3>${esc(a.name)}</h3><div class="pick">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= n ? 'on' : ''}" data-do="rate" data-id="${esc(a.id)}" data-i="${i}" aria-label="${i}">${ico('star')}</button>`).join('')}</div><textarea maxlength="1200" placeholder="Co se vám líbí, co zlepšit? (nepovinné)">${esc(t)}</textarea><p style="font-size:12.5px">Veřejné hodnocení se odešle jako příspěvek na GitHub a uvidí ho každý. Potřebujete účet GitHub.</p><div class="act"><button class="btn big sec" data-do="save" data-id="${esc(a.id)}">Jen u mě</button><button class="btn big grad" data-do="publish" data-id="${esc(a.id)}">Zveřejnit</button></div>`);
 }
 const DO = {

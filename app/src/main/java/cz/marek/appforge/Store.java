@@ -210,12 +210,14 @@ final class Store {
     private static void one(String n, JSONObject r, JSONObject old, String pushed, boolean baseline) throws Exception {
         String rp = Core.OWNER + "/" + n;
         JSONArray rel = null;
+        boolean part = false;       // z webu je známých jen pár posledních vydání
         if (!Net.limited()) try {
             rel = Core.releases(new JSONArray(Net.text(Net.api + "/repos/" + rp + "/releases?per_page=20")), Build.SUPPORTED_ABIS);
         } catch (Net.Status e) {
             if (e.code == 404) rel = new JSONArray(); else if (e.code != 403 && e.code != 429) throw e;
         }
         if (rel == null) {
+            part = true;
             JSONArray l = new JSONArray();
             int k = 0;
             String x;
@@ -238,7 +240,7 @@ final class Store {
             }
         }
         long now = System.currentTimeMillis();
-        JSONObject o = new JSONObject().put("pushed", pushed.isEmpty() && old != null ? old.optString("pushed") : pushed).put("at", now).put("rel", rel);
+        JSONObject o = new JSONObject().put("pushed", pushed.isEmpty() && old != null ? old.optString("pushed") : pushed).put("at", now).put("rel", rel).put("part", part);
         o.put("desc", r != null ? Core.str(r, "description") : old == null ? "" : old.optString("desc"));
         o.put("git", r != null ? r.optInt("stargazers_count") : old == null ? 0 : old.optInt("git"));
         boolean had = old != null && old.optJSONArray("rel") != null && old.optJSONArray("rel").length() > 0;
@@ -381,7 +383,7 @@ final class Store {
                     hist.put(new JSONObject().put("ver", q.optString("ver")).put("date", q.optString("date")).put("pre", q.optBoolean("pre")).put("dl", q.optInt("dl")).put("page", q.optString("page")));
                 }
                 o.put("dl", dl).put("history", hist).put("latest", last).put("git", r.optInt("git"));
-                long born = rel.length() < 20 ? ms(rel.getJSONObject(rel.length() - 1).optString("date")) : 0, first = Math.max(r.optLong("first"), born);
+                long born = rel.length() < 20 && !r.optBoolean("part") ? ms(rel.getJSONObject(rel.length() - 1).optString("date")) : 0, first = Math.max(r.optLong("first"), born);
                 o.put("isNew", now - first < 14 * Core.DAY).put("first", first).put("found", r.optLong("first"));
                 int st = Core.NONE;
                 if (i != null) {

@@ -41,19 +41,19 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .sub{font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ic{position:relative;overflow:hidden;flex:none;background:var(--sf2);display:grid;place-items:center;color:#fff;font-weight:700}
 .ic.grad{background:linear-gradient(135deg,var(--ac),var(--ac2))}
-.ic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ic img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover}
 .press{transition:transform .12s}.press:active{transform:scale(.97)}
 /* velké karty */
 .hero{gap:12px}
 .hc{width:min(86vw,430px);height:212px;border-radius:20px;flex:none;scroll-snap-align:center;position:relative;overflow:hidden;background:var(--sf);color:#fff;isolation:isolate}
-.hc>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
-.hc::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,8,12,.12) 0,rgba(5,8,12,.38) 40%,rgba(5,8,12,.93) 84%)}
-.hc .in{position:absolute;inset:auto 0 0;padding:14px;display:flex;gap:11px;align-items:center;z-index:1}
+.hc>img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover;object-position:top}
+.hc::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(180deg,rgba(5,8,12,.12) 0,rgba(5,8,12,.38) 40%,rgba(5,8,12,.93) 84%)}
+.hc .in{position:absolute;top:auto;right:0;bottom:0;left:0;padding:14px;display:flex;gap:11px;align-items:center;z-index:1}
 .hc .ic{width:50px;height:50px;border-radius:13px}
 .hc b{font-size:17px;display:block}
 .hc p{font-size:12.5px;line-height:1.35;color:#D5DBE4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tag{position:absolute;z-index:1;left:12px;top:12px;font-size:12px;font-weight:700;border-radius:13px;padding:4px 11px}
-.emb{position:absolute;inset:0;display:grid;place-items:center;z-index:1}
+.emb{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;z-index:1}
 .emb .ic{width:104px;height:104px;border-radius:26px;font-size:38px;border:1px solid rgba(255,255,255,.22);transform:translateY(-32px);box-shadow:0 14px 40px rgba(0,0,0,.4)}
 /* pruh aktualizací */
 .up{margin:4px 14px 14px;border-radius:16px;background:var(--sf);border:1px solid var(--bd);padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px;width:calc(100% - 28px)}
@@ -67,7 +67,7 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .btn[disabled]{opacity:.6}
 .btn.red{background:none;border:1px solid var(--bd);color:var(--bad)}
 .pg{width:38px;height:38px;flex:none;position:relative;display:grid;place-items:center}
-.pg svg{position:absolute;inset:0;width:38px;height:38px;transform:rotate(-90deg);fill:none;stroke-width:3.2}
+.pg svg{position:absolute;top:0;right:0;bottom:0;left:0;width:38px;height:38px;transform:rotate(-90deg);fill:none;stroke-width:3.2}
 .pg circle{stroke:var(--sf2)}.pg circle+circle{stroke:var(--ac);stroke-linecap:round;stroke-dasharray:100 100;transition:stroke-dashoffset .3s}
 .pg.wait svg{animation:sp 1.2s linear infinite}
 .pg i{width:11px;height:11px;border-radius:2.5px;background:var(--ac)}
@@ -93,7 +93,7 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .err button{color:var(--ac);font-weight:600;padding:5px 0;display:block}
 .news{margin:0 14px 12px 85px;color:var(--mu);font-size:13px;max-height:78px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 45px,transparent 78px);mask-image:linear-gradient(#000 45px,transparent 78px)}.news ul{padding-left:15px}.news b{color:var(--tx)}
 /* detail */
-.page{position:fixed;inset:0;background:var(--bg);overflow:hidden auto;overscroll-behavior:contain;padding:0 var(--ir) calc(var(--ib) + 28px) var(--il);animation:in .24s cubic-bezier(.2,.8,.2,1);z-index:5}
+.page{position:fixed;top:0;right:0;bottom:0;left:0;background:var(--bg);overflow:hidden auto;overscroll-behavior:contain;padding:0 var(--ir) calc(var(--ib) + 28px) var(--il);animation:in .24s cubic-bezier(.2,.8,.2,1);z-index:5}
 @keyframes in{from{transform:translateY(5vh);opacity:0}}
 .page.still{animation:none}
 .bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;padding:calc(var(--it) + 5px) 6px 5px;background:var(--bg)}
@@ -131,7 +131,7 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .hist div{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mu)}
 .hist s{flex:1;height:8px;border-radius:4px;background:var(--sf2);overflow:hidden;text-decoration:none}
 .hist s i{display:block;height:100%;border-radius:4px}
-.stars{position:relative;display:inline-flex;color:var(--hov)}.stars i{position:absolute;inset:0 auto 0 0;overflow:hidden;color:var(--ac);display:flex}.stars svg{width:14px;height:14px;flex:none}
+.stars{position:relative;display:inline-flex;color:var(--hov)}.stars i{position:absolute;top:0;right:auto;bottom:0;left:0;overflow:hidden;color:var(--ac);display:flex}.stars svg{width:14px;height:14px;flex:none}
 .pick{display:flex;justify-content:center;gap:4px;padding:6px 0}
 .pick button{width:50px;height:50px;display:grid;place-items:center;color:var(--bd)}
 .pick button.on{color:var(--ac)}.pick svg{width:36px;height:36px}
@@ -142,7 +142,7 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .tb span:nth-child(odd){color:var(--mu)}.tb span:nth-child(even){text-align:right;overflow-wrap:anywhere}
 .ver{display:flex;justify-content:space-between;padding:9px 16px;width:100%;gap:10px}
 /* prohlížeč obrázků */
-.lb{position:fixed;inset:0;background:#000;z-index:9;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;animation:fd .18s}
+.lb{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;z-index:9;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;animation:fd .18s}
 @keyframes fd{from{opacity:0}}
 .lb::-webkit-scrollbar{display:none}
 .lb figure{flex:none;width:100%;height:100%;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(var(--it) + 54px) 0 calc(var(--ib) + 24px)}
@@ -150,10 +150,10 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .lb figcaption{color:#D5DBE4;padding:0 24px;text-align:center}
 .lx{position:fixed;z-index:10;top:calc(var(--it) + 6px);right:8px;color:#fff}
 /* spodní list */
-#sheet{position:fixed;inset:0;z-index:12;display:none}
+#sheet{position:fixed;top:0;right:0;bottom:0;left:0;z-index:12;display:none}
 #sheet.on{display:block}
-#sheet .bk{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:fd .2s}
-#sheet .sh{position:absolute;inset:auto 0 0;background:var(--sf);border-radius:22px 22px 0 0;padding:20px 18px calc(var(--ib) + 18px);animation:su .24s cubic-bezier(.2,.8,.2,1);max-height:88%;overflow:auto}
+#sheet .bk{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55);animation:fd .2s}
+#sheet .sh{position:absolute;top:auto;right:0;bottom:0;left:0;background:var(--sf);border-radius:22px 22px 0 0;padding:20px 18px calc(var(--ib) + 18px);animation:su .24s cubic-bezier(.2,.8,.2,1);max-height:88%;overflow:auto}
 @keyframes su{from{transform:translateY(100%)}}
 .sh h3{font-size:19px;margin-bottom:6px}.sh p{color:var(--mu)}
 .sh textarea{width:100%;height:92px;border-radius:14px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:15px Roboto,system-ui,sans-serif;padding:12px;margin:8px 0;resize:none;outline:0;-webkit-user-select:text;user-select:text}
@@ -174,3 +174,4 @@ h2 button{margin-left:auto;color:var(--ac);font-size:13px;font-weight:600;paddin
 .sk{background:linear-gradient(100deg,var(--sf) 40%,var(--sf2) 50%,var(--sf) 60%) 0 0/300% 100%;animation:sk 1.3s infinite linear;border-radius:20px}@keyframes sk{from{background-position:120% 0}to{background-position:-20% 0}}
 @media(min-width:760px){.lst{display:grid;grid-template-columns:1fr 1fr}.page>*{max-width:900px;margin-left:auto;margin-right:auto}.box{margin-left:auto;margin-right:auto}.shots button,.pc{height:270px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
+@media(max-width:370px){.li{gap:10px}.li .ic{width:48px;height:48px;border-radius:12px}.btn{padding:0 13px;font-size:13px}.btn.big{font-size:14px;padding:0 8px}.chart{grid-auto-columns:95%}.err,.news{margin-left:0}.chip{padding:0 13px}}
