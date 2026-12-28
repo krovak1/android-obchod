@@ -371,7 +371,7 @@ const DO = {
   perm: () => { closeSheet(); A.permission(); }, url: u => A.url(u), share: i => { const a = get(i); A.share(`${a.name}: ${a.tagline}\nhttps://github.com/${a.owner}/${a.repo}/releases`); },
   shot: (i, n) => { stack.push({ shots: get(i).shots, i: n }); draw(); },
   add: addSheet, unsource: i => { A.removeSource(i); toast('Zdroj je pryč, nainstalované aplikace zůstaly.'); },
-  addsrc: () => { const e = A.addSource($('#src').value); if (e) $('#srcerr').textContent = e; else { closeSheet(); toast('Hledám aplikace…'); } },
+  addsrc: () => { const e = A.addSource($('#src').value); if (e) { $('#srcerr').textContent = e; $('#src').focus(); $('#src').select(); } else { closeSheet(); toast('Hledám aplikace…'); } },
   from: i => { from = (i || '').trim(); draw(); },
   all: i => { if (i.startsWith('src:')) { from = i.slice(4); cat = ''; pick(shown().some(a => a.owner === from && a.cat !== 'games') ? 1 : 2); } else if (i === 'games') pick(2); else { cat = i === 'media' ? 'media' : ''; sort = 'new'; pick(1); } },
   cat: i => { cat = i; draw(); }, sort: i => { sort = i; draw(); }, hours: i => A.set('hours', i), theme: i => A.set('theme', i), toggle: (i, n) => A.set(i, String(n)),

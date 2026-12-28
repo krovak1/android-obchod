@@ -60,12 +60,17 @@ faze 3; tap "Zpět" 06-nova; sleep 2; ui 07; tap "Zkontrolovat GitHub" 07; sleep
 tap "Aktualizovat" 07; sleep 8; shot 08-podpis; has 08-podpis "jiným klíčem"; has 08-podpis "Odinstalovat starou verzi"
 
 # další GitHub účet: překlep, neexistující účet, přidání, instalace z něj, odebrání
-napis() { adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 30)); adb shell input text "$1"; sleep 1; ui src; tap "Přidat" src; sleep "${2:-2}"; }
+napis() {   # text, čekání, enter|klepnout
+  local xy; ui src; xy=$(python3 scripts/ci_ui.py edit shots/src.xml); [ -n "$xy" ] || { fail "Chybí políčko pro GitHub" "$(python3 scripts/ci_ui.py layout shots/src.xml)"; return 1; }
+  adb shell input tap $xy; sleep 2; adb shell input keyevent $(printf '67 %.0s' $(seq 30)) $(printf '112 %.0s' $(seq 30)); adb shell input text "$1"; sleep 2; ui src
+  echo "POLÍČKO $xy, tlačítko $(python3 scripts/ci_ui.py find shots/src.xml Přidat last), klávesnice: $(adb shell dumpsys input_method | grep -o 'mInputShown=[a-z]*' | head -1)"
+  if [ "$3" = enter ]; then adb shell input keyevent 66; else tap "Přidat" src last; fi; sleep "${2:-2}"
+}
 adb shell pm uninstall $HRA >/dev/null; faze 1; tap "Domů" 08-podpis; sleep 2; ui 10; tap "Nastavení" 10; sleep 2; shot 10-zdroje; has 10-zdroje "Zdroje"; tap "Přidat GitHub" 10-zdroje; sleep 3
-napis "a--b"; shot 11-preklep; has 11-preklep "nevypadá jako GitHub"
-napis "neexistuje404" 9; ui 12; has 12 "Tenhle účet na GitHubu není"
+napis "a--b" 2 enter; shot 11-preklep; has 11-preklep "nevypadá jako GitHub"
+napis "neexistuje404" 9 enter; ui 12; has 12 "Tenhle účet na GitHubu není"
 tap "Odebrat neexistuje404" 12; sleep 2; ui 12; text 12 | grep -q "Odebrat neexistuje404" && fail "Zdroj nejde odebrat" "$(text 12)"
-tap "Přidat GitHub" 12; sleep 3; napis "github.com/jinyautor" 10; shot 13-pridany; has 13-pridany "JinyAutor"; has 13-pridany "Odebrat JinyAutor"
+tap "Přidat GitHub" 12; sleep 3; napis "github.com/jinyautor" 10 klepnout; shot 13-pridany; has 13-pridany "JinyAutor"; has 13-pridany "Odebrat JinyAutor"
 N=$(adb shell dumpsys notification --noredact); echo "$N" | grep -q "Nová aplikace: cizi-hra" && fail "Přidaný účet nemá hlásit staré aplikace jako nové" ""
 start "--es go app/JinyAutor/cizi-hra" 5; shot 14-cizi; has 14-cizi "Hra od jiného autora"; has 14-cizi "JinyAutor"
 tap "Nainstalovat" 14-cizi; potvrd || fail "Instalace z cizího účtu" "$(adb logcat -d -s AppForge | tail -8)"

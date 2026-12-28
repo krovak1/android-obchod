@@ -59,6 +59,14 @@ def main():
                     print(" ".join(m))
                     return
         print("")
+    elif cmd == "edit":
+        # střed textového pole
+        for n in ns:
+            if (n.get("class") or "").endswith("EditText"):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                print((x1 + x2) // 2, (y1 + y2) // 2)
+                return
+        print("")
     elif cmd == "find":
         want = sys.argv[3].lower()
         # 4. argument „last“ = poslední shoda (např. složka „Filmy“, ne záložka „Filmy“ nahoře)
