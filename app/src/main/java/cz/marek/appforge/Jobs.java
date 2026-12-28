@@ -269,7 +269,7 @@ final class Jobs {
                 s.fsync(o);
             }
             if (j.stop) { s.abandon(); throw new Stop("cancel", ""); }
-            Intent i = new Intent(c, InstallReceiver.class).putExtra("job", j.id);
+            Intent i = new Intent(c, InstallReceiver.class).putExtra("job", j.id).addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
             s.commit(PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)).getIntentSender());
         }
         // odpověď systému se občas opozdí nebo ztratí, proto se kouká i na to, jestli už je aplikace nová

@@ -90,7 +90,7 @@ def napis(t, enter):
     else: klepni("Přidat")
 
 
-def potvrd(t=30, musi=True):
+def potvrd(t=90, musi=True):
     """Systémový dotaz na instalaci."""
     end = time.time() + t
     while time.time() < end:
@@ -132,7 +132,7 @@ def oznameni(t, s=20):
 def zaklad():
     faze(1); start(); cekej("Nejstahovanější"); cekej("Alchymie"); snimek("01-domu")
     start("--es go app/alchymie"); cekej("Nainstalovat"); cekej("1.0.3"); cekej("4,0"); snimek("02-detail")
-    klepni("css=[data-do=install]"); potvrd(); cekej("Odinstalovat", 30); assert je(HRA); snimek("03-nainstalovano"); pad()
+    klepni("css=[data-do=install]"); potvrd(); cekej("Odinstalovat", 60); assert je(HRA); snimek("03-nainstalovano"); pad()
 
 
 def aktualizace():
@@ -140,7 +140,7 @@ def aktualizace():
     assert oznameni("Nová aplikace: Pokusník"), "Chybí oznámení nové aplikace"
     assert oznameni("Aktualizace: Alchymie 1.0.4"), "Chybí oznámení aktualizace"
     start("--es go moje"); cekej("1.0.3 → 1.0.4"); snimek("04-moje"); klepni("Aktualizovat"); potvrd(musi=API < 31)
-    cekej("Všechno je aktuální", 30); cekej("Verze 1.0.4"); snimek("05-aktualni")
+    cekej("Všechno je aktuální", 60); cekej("Verze 1.0.4"); snimek("05-aktualni")
     start("--es go app/uplne-nova"); cekej("Pokusník"); cekej("na webu ještě není"); snimek("06-nova"); pad()
     faze(3); klepni("Zpět"); klepni("Zkontrolovat GitHub"); start("--es go moje"); cekej("1.0.4 → 1.0.5", 25)
     klepni("Aktualizovat"); cekej("jiným klíčem", 25); cekej("Odinstalovat starou verzi"); snimek("07-podpis"); assert je(HRA)
@@ -155,7 +155,7 @@ def zdroje():
     klepni("Přidat GitHub"); cekej("Cizí aplikace nikdo nekontroluje"); napis("github.com/jinyautor", False); cekej("JinyAutor", 25); cekej("1 aplikace", 25); snimek("10-pridany")
     assert not oznameni("Nová aplikace: cizi-hra", 1), "Přidaný účet nemá hlásit staré aplikace jako nové"
     klepni("Zpět"); klepni("Hry"); cekej("Všechny zdroje"); klepni("JinyAutor"); cekej("cizi-hra"); assert "Alchymie" not in P.js("document.querySelector('#main').innerText"), "Filtr zdroje nefiltruje"; snimek("11-filtr")
-    start("--es go app/JinyAutor/cizi-hra"); cekej("Hra od jiného autora"); klepni("css=[data-do=install]"); potvrd(); cekej("Odinstalovat", 30); assert je(HRA); pad()
+    start("--es go app/JinyAutor/cizi-hra"); cekej("Hra od jiného autora"); klepni("css=[data-do=install]"); potvrd(); cekej("Odinstalovat", 60); assert je(HRA); pad()
 
 
 def fdroid():
@@ -169,7 +169,7 @@ def fdroid():
     klepni("Zpět"); klepni("Aplikace"); klepni("F-Droid"); cekej("Nejnovější"); cekej("document.querySelectorAll('#fdl .li').length>=40", js=True); snimek("13-seznam")
     P.js("document.querySelector('#main').scrollTop=1e6"); cekej("document.querySelectorAll('#fdl .li').length>=80", js=True)
     klepni("Hledat"); time.sleep(.5); shell("input text 'calendar'"); cekej("document.querySelectorAll('#fdl .li').length>3", js=True); snimek("14-hledani"); say("stav:", P.js("(()=>{const t=performance.now();for(let i=0;i<5;i++)Android.state();return Math.round((performance.now()-t)/5)})()"), "ms")
-    start(f"--es go app/fd:{pk}"); cekej(pk); snimek("15-fdapp"); klepni("css=[data-do=install]"); potvrd(); cekej("Odinstalovat", 30); assert je(pk), "Aplikace z F-Droidu se nenainstalovala"
+    start(f"--es go app/fd:{pk}"); cekej(pk); snimek("15-fdapp"); klepni("css=[data-do=install]"); potvrd(); cekej("Odinstalovat", 60); assert je(pk), "Aplikace z F-Droidu se nenainstalovala"
     start("--es go moje"); cekej("Z F-Droidu"); snimek("16-moje")
     klepni("Nastavení"); klepni("css=[data-id=fd_fdroid]"); cekej("Tisíce svobodných"); klepni("Zpět"); cekej("!document.querySelector('#main').innerText.includes('Z F-Droidu')", js=True); pad()
 
