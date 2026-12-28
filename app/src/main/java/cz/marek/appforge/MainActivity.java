@@ -106,7 +106,12 @@ public class MainActivity extends Activity {
                 ((FrameLayout.LayoutParams) v.getLayoutParams()).bottomMargin = k.bottom;
                 v.requestLayout();
                 if (k.bottom > 0) bt = 0;
-            } else { t = i.getSystemWindowInsetTop(); bt = i.getSystemWindowInsetBottom(); l = i.getSystemWindowInsetLeft(); r = i.getSystemWindowInsetRight(); if (bt > i.getStableInsetBottom()) bt = 0; }    // klávesnice okno zmenší sama
+            } else { t = i.getSystemWindowInsetTop(); bt = i.getSystemWindowInsetBottom(); l = i.getSystemWindowInsetLeft(); r = i.getSystemWindowInsetRight(); 
+                int k = bt > i.getStableInsetBottom() ? bt : 0;       // klávesnice; celoobrazovkové okno Android 10 sám nezmenší
+                ((FrameLayout.LayoutParams) v.getLayoutParams()).bottomMargin = k;
+                v.requestLayout();
+                if (k > 0) bt = 0;
+            }
             float d = getResources().getDisplayMetrics().density;
             insets = String.format(Locale.US, "insets(%.1f,%.1f,%.1f,%.1f)", t / d, r / d, bt / d, l / d);
             js(insets);
