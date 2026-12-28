@@ -1,0 +1,43 @@
+# Podpis a Google Play. Spouští ho vse.sh zápisem do google-play/ukol.json na větvi google-play, větev main se nemění.
+name: Podpis a Google Play
+on:
+  push:
+    branches: [google-play]
+permissions: { contents: read }
+concurrency: { group: google-play, cancel-in-progress: true }
+env:
+  BALICEK: cz.marek.appforge
+jobs:
+  ukol:
+    runs-on: ubuntu-latest
+    outputs: { co: "${{ steps.u.outputs.co }}", kam: "${{ steps.u.outputs.kam }}" }
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: google-play, sparse-checkout-cone-mode: false }
+      - id: u
+        run: |
+          co=$(jq -r '.co // ""' google-play/ukol.json); kam=$(jq -r '.kam // ""' google-play/ukol.json)
+          case "$co" in otisk|dukaz|klic|zaloha|aab|vydej) ;; *) echo "::error::Neznámý úkol"; exit 1;; esac
+          case "$kam" in ""|internal|alpha|production) ;; *) echo "::error::Neznámý cíl"; exit 1;; esac
+          echo "co=$co" >> "$GITHUB_OUTPUT"; echo "kam=$kam" >> "$GITHUB_OUTPUT"
+  klic:
+    needs: ukol
+    if: contains(fromJSON('["otisk","dukaz","klic","zaloha"]'), needs.ukol.outputs.co)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: google-play, sparse-checkout-cone-mode: false }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - name: Podpisový klíč
+        env: { K: "${{ secrets.KEYSTORE_BASE64 }}", P: "${{ secrets.KEYSTORE_PASSWORD }}" }
+        run: bash google-play/klic.sh
+      - name: Úkol
+        env: { CO: "${{ needs.ukol.outputs.co }}" }
+        run: |
+          export HODNOTA="$(jq -r '.hodnota // ""' google-play/ukol.json)"
+          case "$CO" in dukaz) bash google-play/dukaz.sh;; klic|zaloha) bash google-play/predat.sh;; esac
+          rm -rf "$RUNNER_TEMP/k"
+      - uses: actions/upload-artifact@v4
+        if: needs.ukol.outputs.co != 'otisk'
+        with: { name: vysledek, path: ven, retention-days: 2, if-no-files-found: error }
