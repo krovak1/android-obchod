@@ -292,10 +292,11 @@ final class Jobs {
     }
 
     /** Odpověď systému na instalaci. */
-    static void answer(Context c, String id, int status, String msg, Intent confirm) {
+    static void answer(Context c, String id, int session, int status, String msg, Intent confirm) {
         Job j;
         synchronized (jobs) { j = jobs.get(id); }
-        Log.i(Store.TAG, "instalace " + id + ": " + status + " " + msg);
+        Log.i(Store.TAG, "instalace " + id + " (" + session + "): " + status + " " + msg);
+        if (j == null || j.session != session) return;      // opožděná odpověď na dřívější instalaci
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && confirm != null) {
             if (j != null && j.silent) {        // na pozadí se neptá, zůstane oznámení o aktualizaci
                 try { c.getPackageManager().getPackageInstaller().abandonSession(j.session); } catch (Exception ignored) { }
