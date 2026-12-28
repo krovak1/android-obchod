@@ -257,6 +257,7 @@ final class Jobs {
         p.setInstallReason(PackageManager.INSTALL_REASON_USER);
         if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         if (Build.VERSION.SDK_INT >= 33) p.setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE);
+        PackageInfo before = Store.pkg(pkg);
         int id = pi.createSession(p);
         j.session = id;
         j.state = "install";
@@ -271,7 +272,14 @@ final class Jobs {
             Intent i = new Intent(c, InstallReceiver.class).putExtra("job", j.id);
             s.commit(PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)).getIntentSender());
         }
-        if (!j.done.await(j.silent ? 3 : 10, TimeUnit.MINUTES)) {
+        // odpověď systému se občas opozdí nebo ztratí, proto se kouká i na to, jestli už je aplikace nová
+        PackageInfo was = before;
+        boolean ok = false;
+        for (int n = 0, max = j.silent ? 180 : 600; n < max && !ok && !(ok = j.done.await(1, TimeUnit.SECONDS)); n++) {
+            PackageInfo is = Store.pkg(pkg);
+            if (n % 3 == 2 && is != null && (was == null || is.lastUpdateTime != was.lastUpdateTime)) { j.result = PackageInstaller.STATUS_SUCCESS; ok = true; }
+        }
+        if (!ok) {
             try { pi.abandonSession(id); } catch (Exception ignored) { }
             throw new Stop("wait", "Instalace čekala na potvrzení moc dlouho. Zkuste to znovu.");
         }

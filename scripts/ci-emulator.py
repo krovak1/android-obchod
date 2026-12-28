@@ -64,7 +64,7 @@ def klepni(co):
         f"[...{TOP}.querySelectorAll('button,[data-do]')].filter(e=>(e.innerText.trim()||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ')==={json.dumps(co)}||e.getAttribute('aria-label')==={json.dumps(co)})"
     end = time.time() + 12; last = "prvek není"
     while time.time() < end:
-        r = P.js(f"""(()=>{{const e={q}[0]; if(!e) return null; const z=e.getBoundingClientRect(); if(z.top<70||z.bottom>innerHeight-10) e.scrollIntoView({{block:'center'}});
+        r = P.js(f"""(()=>{{const e={q}[0]; if(!e) return null; const z=e.getBoundingClientRect(); if(z.top<70||z.bottom>innerHeight-10||z.left<0||z.right>innerWidth) e.scrollIntoView({{block:z.top<70||z.bottom>innerHeight-10?'center':'nearest',inline:'center'}});
           const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2, h=document.elementFromPoint(x,y);
           return {{x:x*devicePixelRatio,y:y*devicePixelRatio,ok:!!h&&(e.contains(h)||h.contains(e)&&h!==document.body),kryje:h?h.outerHTML.slice(0,120):'mimo obrazovku',h:innerHeight}}}})()""")
         if r and r["ok"] and r == globals().get("_r"):       # dvakrát na stejném místě, animace doběhla
