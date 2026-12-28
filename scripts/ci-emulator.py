@@ -189,6 +189,13 @@ def prava():
     if API >= 33: shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 
 
+def konce():
+    """Proč systém ukončil proces obchodu (paměť, aktualizace WebView, pád)."""
+    l = [x[:260] for x in shell("logcat -d -b all").splitlines() if re.search(r"(Killing|am_kill|am_proc_died|has died|lowmemory|lmkd|Fatal signal|FATAL|WebViewUpdate|Force stopping|onRenderProcessGone)", x) and re.search(r"appforge|webview|lmkd|lowmem", x, re.I)]
+    print("KONCE PROCESŮ:\n" + "\n".join(l[-25:]))
+    print(shell("dumpsys activity exit-info " + PKG)[:1800] if API >= 30 else "")
+
+
 assert b"Success" in sh("install", "-r", "debug.apk", t=180); prava()
 for a in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): shell(f"settings put global {a} 0")
 shell("logcat -c"); casti = [zaklad, aktualizace, zdroje, nastaveni, fdroid, limit]
@@ -199,4 +206,5 @@ for f in casti:
         try: t = text(); st = P.js("JSON.stringify({q:query,tab,stack,busy:S.busy,err:S.error,zdroje:S.sources,fd:S.fd,jobs:S.jobs,shodne:Android.state()===raw})")
         except Exception as x: t = st = str(x)
         m = f"{type(e).__name__} {e} ‖ stav: {st} ‖ obrazovka: {t[:500]}".replace("\n", " ")
-        print(f"::error title=API {API} {f.__name__}::{m[:2500]}"); print(log()[-5000:]); print(shell("logcat -d -s chromium:* AndroidRuntime:E")[-2500:]); sys.exit(1)
+        print(f"::error title=API {API} {f.__name__}::{m[:2500]}"); konce(); print(log()[-5000:]); print(shell("logcat -d -s chromium:* AndroidRuntime:E")[-2500:]); sys.exit(1)
+konce()
