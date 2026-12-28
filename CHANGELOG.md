@@ -4,6 +4,9 @@
 
 - **Další GitHub účty:** Nastavení → Zdroje → Přidat GitHub. Stačí jméno účtu, odkaz, nebo jeden konkrétní repozitář.
 - Aplikace z přidaných účtů se instalují, aktualizují a hlásí novinky stejně jako ostatní. Na úvodní stránce mají vlastní řadu a v seznamech jde filtrovat podle zdroje.
+- **F-Droid na přání:** Nastavení → Zdroje → Povolit F-Droid (a IzzyOnDroid). Ve výchozím stavu je vypnutý. Po zapnutí jde procházet, instalovat a aktualizovat tisíce svobodných aplikací, vlastní aplikace a GitHub zůstávají první.
+- **Filtr zdrojů** u aplikací, her i ve vyhledávání.
+- Oprava: na Androidu 10 a starším klávesnice odsunula tlačítka mimo obrazovku.
 - Aplikace od krovak1 jdou vypnout, kdo chce jen vlastní zdroje.
 
 ## 1.0.0

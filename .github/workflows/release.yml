@@ -51,7 +51,7 @@ jobs:
   emulator:
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy: { fail-fast: false, matrix: { api: [34, 29] } }
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +67,7 @@ jobs:
           curl -fsSL -o /tmp/gh/Alchymie.apk https://github.com/krovak1/alchymie/releases/download/v1.0.3/Alchymie.apk
           keytool -genkeypair -keystore /tmp/jiny.jks -storepass heslo123 -alias a -keyalg RSA -dname CN=Jiny
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks /tmp/jiny.jks --ks-pass pass:heslo123 --out /tmp/gh/Alchymie-jiny-klic.apk /tmp/gh/Alchymie.apk
+          python3 scripts/ci-fdroid.py /tmp/gh/fd || rm -f /tmp/gh/fd/balicek
           nohup python3 scripts/ci-server.py /tmp/gh > /tmp/server.log 2>&1 &
       - uses: reactivecircus/android-emulator-runner@v2
         with:

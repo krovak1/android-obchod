@@ -52,6 +52,9 @@ class H(BaseHTTPRequestHandler):
         if m: return self.out(200, rels(m[1]))
         if p == "/api/repos/krovak1/android-obchod/issues":
             return self.out(200, [{"state": "open", "user": {"login": "zkouska"}, "created_at": "2026-12-20T10:00:00Z", "html_url": "x", "body": "Zkušební recenze\nappforge:alchymie:4"}])
+        if p.startswith("/fd/") and ".." not in p:
+            f = D + p
+            return self.out(200, open(f, "rb").read(), "application/octet-stream") if os.path.isfile(f) else self.out(404, "nic")
         if p == "/site/data/apps.js":
             return self.out(200, 'window.APPS = [{"id":"alchymie","name":"Alchymie","tagline":"Česká hra na míchání prvků.","category":"games","platforms":["android"],"color":"#4fd1a5","repos":[{"repo":"alchymie","label":"Android"}],"features":["Objevování prvků"],"iconPath":"assets/icons/x.svg","shots":[],"manual":"manual/a.html"}];')
         if p == "/raw/krovak1/uplne-nova/HEAD/README.md": return self.out(200, "# Pokusník\n\nAplikace, která na webu ještě není.\n\n- Umí všechno\n", "text/plain")

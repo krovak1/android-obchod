@@ -1,6 +1,6 @@
 'use strict';
 const A = window.Android, $ = s => document.querySelector(s);
-let S = { apps: [], jobs: {}, set: {}, sources: [] }, raw = '', tab = 0, query = null, cat = '', from = '', sort = 'new', stack = [], sheet = null, logs = {}, scroll = [0, 0, 0, 0];
+let S = { apps: [], jobs: {}, set: {}, sources: [], fd: [] }, raw = '', tab = 0, query = null, cat = '', from = '', sort = 'new', stack = [], sheet = null, logs = {}, scroll = [0, 0, 0, 0];
 const NONE = 0, OK = 1, UPDATE = 2, NEWER = 3;
 
 // barvy jako AudioForge
@@ -52,12 +52,27 @@ function ago(d) {
 }
 const when = t => { if (!t) return 'ještě neproběhla'; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'právě teď' : m < 60 ? `před ${m} min` : m < 1440 ? `před ${Math.round(m / 60)} h` : ago(t); };
 
-const shown = () => S.apps.filter(a => !a.self);
+const shown = () => S.apps.filter(a => !a.self && !a.fd);
 const byDate = l => [...l].sort((a, b) => b.latest.date.localeCompare(a.latest.date));
 const byDl = l => [...l].sort((a, b) => b.dl - a.dl);
 const avg = a => a.rating ? a.rating.avg : 0;
 const ups = () => S.apps.filter(a => a.status === UPDATE);
-const get = id => S.apps.find(a => a.id === id);
+// F-Droid má tisíce aplikací, zůstávají v databázi a obrazovka si říká jen o ty, které ukazuje
+let FD = {}, FL = { k: '', l: [], end: true }, fdCat = '';
+const fdOn = () => S.fd.filter(f => f.on && f.n), isFd = o => S.fd.some(f => f.name === o);
+const get = id => String(id).startsWith('fd:') ? id in FD ? FD[id] : (FD[id] = JSON.parse(A.fdApp(id))) : S.apps.find(a => a.id === id);
+function fdItems(w, n = 40) {
+  const k = JSON.stringify(w);
+  if (FL.k !== k) { FL = { k, l: JSON.parse(A.fdList(JSON.stringify({ ...w, from: 0, n }))), end: false }; FL.end = FL.l.length < n; }
+  return FL.l;
+}
+function fdMore() {
+  if (FL.end || !$('#fdl')) return;
+  const m = $('#main'), l = JSON.parse(A.fdList(JSON.stringify({ ...JSON.parse(FL.k), from: FL.l.length, n: 40 })));
+  FL.l = FL.l.concat(l); FL.end = l.length < 40;
+  $('#fdl').insertAdjacentHTML('beforeend', l.map(a => li(a)).join(''));
+  m._h = body();        // obsah už odpovídá, příště se nic nepřekreslí
+}
 const busyJob = id => S.jobs[id] && S.jobs[id].state !== 'error';
 
 const initials = n => n.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -76,11 +91,12 @@ document.addEventListener('error', e => {
 
 const stars = n => `<span class="stars" aria-label="${num(n)} z 5">${ico('star').repeat(5)}<i style="width:${n * 20}%">${ico('star').repeat(5)}</i></span>`;
 const MAIN = 'krovak1', mainOn = () => S.set.main !== '0';
+const kind = a => a.kids ? 'Pro děti' : a.fd ? a.catName || 'Aplikace' : CATS[a.cat] || 'Aplikace';
 function meta(a) {
   const m = [];
   if (a.isNew && a.status === NONE) m.push('<span class="new">Nové</span>');
   if (a.rating) m.push(`<span>${num(a.rating.avg)}</span>${ico('star')}`);
-  m.push(`<span>${esc(a.kids ? 'Pro děti' : CATS[a.cat] || 'Aplikace')}</span>`);
+  m.push(`<span>${esc(kind(a))}</span>`);
   if (a.owner !== MAIN) m.push(`<span>${esc(a.owner)}</span>`);
   if (a.latest.size) m.push(`<span>${size(a.latest.size)}</span>`);
   return `<span class="meta">${m.join('')}</span>`;
@@ -113,63 +129,81 @@ function heroes() {
 }
 const hero = ([a, t]) => `<button class="hc press" data-do="app" data-id="${esc(a.id)}" style="${grad(a)}">${a.shots.length ? `<img src="${esc(a.shots[0].src)}" alt="">` : `<span class="emb">${icon(a)}</span>`}<span class="tag grad">${esc(t)}</span><span class="in">${a.shots.length ? icon(a) : ''}<span><b>${esc(a.name)}</b><p>${esc(a.tagline)}</p></span></span></button>`;
 
+let HF = null;
+const homeFd = () => HF || (HF = JSON.parse(A.fdList(JSON.stringify({ sort: 'new', from: 0, n: 12 }))));
 function home() {
   const all = shown(), u = ups();
   const others = owners().filter(o => o !== MAIN);
-  if (!all.length) return S.busy ? `<div class="row" style="padding-top:4px"><div class="hc sk"></div></div><h2>Hledám aplikace na GitHubu…</h2><div class="row">${'<div class="tile"><div class="ic sk"></div></div>'.repeat(4)}</div>`
+  if (!all.length && !(fdOn().length && !S.busy)) return S.busy ? `<div class="row" style="padding-top:4px"><div class="hc sk"></div></div><h2>Hledám aplikace na GitHubu…</h2><div class="row">${'<div class="tile"><div class="ic sk"></div></div>'.repeat(4)}</div>`
     : empty('sync', 'Zatím tu nic není', esc(S.error || (mainOn() || S.sources.length ? 'Ve zdrojích jsem nenašel žádné APK.' : 'Přidejte GitHub, ze kterého chcete aplikace.')), `<br><br><button class="btn grad" data-do="${S.error || mainOn() ? 'refresh' : 'add'}">${S.error || mainOn() ? 'Zkusit znovu' : 'Přidat GitHub'}</button>`);
   return (u.length ? `<div class="up"><button class="stack" data-do="tab" data-id="3" aria-label="Moje aplikace">${u.slice(0, 3).map(icon).join('')}</button><button class="t" data-do="tab" data-id="3" style="flex:1;min-width:0"><b>${plural(u.length, 'aktualizace', 'aktualizace', 'aktualizací')}</b><span class="sub" style="display:block">${esc(u.map(a => a.name).join(', '))}</span></button><button class="btn grad" data-do="allup" ${u.every(a => busyJob(a.id)) ? 'disabled' : ''}>${u.length > 1 ? 'Všechny' : 'Aktualizovat'}</button></div>` : '')
     + `<div class="row hero" data-keep="hero">${heroes().map(hero).join('')}</div>`
     + shelf('Nové v obchodě', all.filter(a => a.isNew).sort((a, b) => b.first - a.first), a => ago(a.first))
-    + `<h2>Nejstahovanější <small>podle GitHubu</small></h2><div class="chart" data-keep="chart">${byDl(all).slice(0, 9).map((a, i) => li(a, plural(a.dl, 'stažení', 'stažení', 'stažení'), i + 1)).join('')}</div>`
+    + (all.length ? `<h2>Nejstahovanější <small>podle GitHubu</small></h2><div class="chart" data-keep="chart">${byDl(all).slice(0, 9).map((a, i) => li(a, plural(a.dl, 'stažení', 'stažení', 'stažení'), i + 1)).join('')}</div>` : '')
     + shelf('Naposledy vylepšené', byDate(all).slice(0, 8), a => esc(a.latest.ver) + ' · ' + ago(a.latest.date), 'new')
     + shelf('Pro děti', all.filter(a => a.kids))
     + shelf('Hry', all.filter(a => a.cat === 'games' && !a.kids), null, 'games')
     + shelf('Multimédia', all.filter(a => a.cat === 'media'), null, 'media')
     + shelf('Práce a nástroje', all.filter(a => a.owner === MAIN && a.cat !== 'games' && a.cat !== 'media'))
-    + others.map(o => shelf('GitHub ' + esc(o), byDate(all.filter(a => a.owner === o)).slice(0, 12), null, 'src:' + esc(o))).join('');
+    + others.map(o => shelf('GitHub ' + esc(o), byDate(all.filter(a => a.owner === o)).slice(0, 12), null, 'src:' + esc(o))).join('')
+    + (fdOn().length ? shelf('Z F-Droidu', homeFd(), null, 'src:' + esc(fdOn()[0].name)) : '');
 }
 const SORTS = { new: ['Nejnovější', byDate], dl: ['Nejstahovanější', byDl], best: ['Nejlépe hodnocené', l => [...l].sort((a, b) => avg(b) - avg(a) || b.dl - a.dl)], az: ['A–Z', l => [...l].sort((a, b) => a.name.localeCompare(b.name, 'cs'))] };
 const chips = (o, on, k) => `<div class="chips" data-keep="${k}">${Object.entries(o).map(([id, t]) => `<button class="chip ${id === on ? 'on' : ''}" data-do="${k}" data-id="${id}">${t}</button>`).join('')}</div>`;
 const owners = () => [...new Set(shown().map(a => a.owner))].sort((a, b) => (b === MAIN) - (a === MAIN) || a.localeCompare(b));
 /** Výběr zdroje, jen když je jich víc. */
 function srcs() {
-  const o = owners();
+  const o = [...owners(), ...fdOn().map(f => f.name)];
   if (!o.includes(from)) from = '';
   return o.length > 1 ? chips({ '': 'Všechny zdroje', ...Object.fromEntries(o.map(x => [x + ' ', esc(x)])) }, from && from + ' ', 'from') : '';
+}
+/** Aplikace z F-Droidu pod těmi z GitHubu, nebo samotné, když je vybraný zdroj. */
+function fdBlock(w) {
+  if (!fdOn().length || from && !isFd(from)) return '';
+  const l = fdItems({ sort, repo: from, ...w });
+  return l.length ? `${from ? '' : '<h2>Z F-Droidu</h2>'}<div class="lst" id="fdl">${l.map(a => li(a)).join('')}</div>` : '';
 }
 const mineSrc = a => !from || a.owner === from;
 const sorts = () => chips(Object.fromEntries(Object.entries(SORTS).map(([k, v]) => [k, v[0]])), sort, 'sort');
 function listing(l) { return `<div class="lst">${SORTS[sort][1](l).map(a => li(a)).join('')}</div>`; }
+const fdSorts = () => chips({ new: 'Nejnovější', az: 'A–Z' }, sort === 'az' ? 'az' : 'new', 'sort');
 function appsTab() {
   const src = srcs(), l = shown().filter(a => a.cat !== 'games' && mineSrc(a)), c = { '': 'Všechny' };
+  if (isFd(from)) {
+    const fc = Object.fromEntries([['', 'Všechny'], ...JSON.parse(A.fdCats(from))]);
+    if (!(fdCat in fc)) fdCat = '';
+    return src + chips(fc, fdCat, 'fdcat') + fdSorts() + (fdBlock({ game: 0, cat: fdCat }) || empty('apps', 'Žádné aplikace', ''));
+  }
   l.forEach(a => { c[a.cat || 'x'] = CATS[a.cat] || 'Ostatní'; });
   if (!(cat in c)) cat = '';
-  return src + (Object.keys(c).length > 2 ? chips(c, cat, 'cat') : '') + sorts() + (l.length ? listing(l.filter(a => !cat || (a.cat || 'x') === cat)) : empty('apps', 'Žádné aplikace', ''));
+  return src + (Object.keys(c).length > 2 ? chips(c, cat, 'cat') : '') + sorts() + ((l.length ? listing(l.filter(a => !cat || (a.cat || 'x') === cat)) : '') + (cat ? '' : fdBlock({ game: 0 })) || empty('apps', 'Žádné aplikace', ''));
 }
 function gamesTab() {
   const src = srcs(), l = shown().filter(a => a.cat === 'games' && mineSrc(a));
-  return src + sorts() + (l.length ? shelf('Pro děti', l.filter(a => a.kids)) + '<h2>Všechny hry</h2>' + listing(l) : empty('game', 'Žádné hry', ''));
+  if (isFd(from)) return src + fdSorts() + (fdBlock({ game: 1 }) || empty('game', 'Žádné hry', ''));
+  return src + sorts() + ((l.length ? shelf('Pro děti', l.filter(a => a.kids)) + '<h2>Všechny hry</h2>' + listing(l) : '') + fdBlock({ game: 1 }) || empty('game', 'Žádné hry', ''));
 }
 function errBox(a) {
   const j = S.jobs[a.id]; if (!j || j.state !== 'error') return '';
   return `<div class="err">${esc(j.msg)}${j.code === 'sign' ? `<button data-do="uninstall" data-id="${esc(a.id)}">Odinstalovat starou verzi</button>` : ''}</div>`;
 }
 function mineTab() {
-  const u = ups(), have = S.apps.filter(a => a.status === OK || a.status === NEWER);
+  const u = ups(), inst = S.apps.filter(a => a.status === OK || a.status === NEWER), have = inst.filter(a => !a.fd), fh = inst.filter(a => a.fd);
   return `<h2 style="padding-top:8px">Aktualizace <small>kontrola ${when(S.last)}</small>${u.length > 1 ? '<button data-do="allup">Aktualizovat vše</button>' : ''}</h2>`
     + (u.length ? u.map(a => li(a, `${a.have} → ${a.latest.ver}`) + errBox(a) + `<div class="news" data-do="app" data-id="${esc(a.id)}" data-log="${esc(a.id)}">${logs[a.id] || ''}</div>`).join('')
-      : `<div class="box" style="display:flex;gap:12px;align-items:center;margin:4px 14px"><span style="color:var(--ok);width:26px">${ico('ok')}</span><span>${have.length ? 'Všechno je aktuální.' : 'Zatím nemáte nic z obchodu.'}</span></div>`)
-    + (have.length ? `<h2>V telefonu <small>${have.length}</small></h2><div class="lst">${have.map(a => li(a, `Verze ${a.have}${a.status === NEWER ? ', novější než na GitHubu' : ''}`) + errBox(a)).join('')}</div>` : '');
+      : `<div class="box" style="display:flex;gap:12px;align-items:center;margin:4px 14px"><span style="color:var(--ok);width:26px">${ico('ok')}</span><span>${inst.length ? 'Všechno je aktuální.' : 'Zatím nemáte nic z obchodu.'}</span></div>`)
+    + (have.length ? `<h2>V telefonu <small>${have.length}</small></h2><div class="lst">${have.map(a => li(a, `Verze ${a.have}${a.status === NEWER ? ', novější než na GitHubu' : ''}`) + errBox(a)).join('')}</div>` : '')
+    + (fh.length ? `<h2>Z F-Droidu <small>${fh.length}</small></h2><div class="lst">${fh.map(a => li(a, `Verze ${a.have}`) + errBox(a)).join('')}</div>` : '');
 }
 function results() {
   const q = key(query).trim().split(/\s+/).filter(Boolean);
-  if (!q.length) return shelf('Zkuste třeba', byDate(shown()).slice(0, 8));
-  const l = shown().map(a => {
+  const src = srcs();
+  if (!q.length) return src + (isFd(from) ? '' : shelf('Zkuste třeba', byDate(shown().filter(mineSrc)).slice(0, 8)));
+  const l = shown().filter(mineSrc).map(a => {
     const n = key(a.name), all = key([a.name, a.tagline, a.features.join(' '), CATS[a.cat], a.kids ? 'děti pro deti' : '', a.repo, a.owner].join(' '));
     return [a, q.every(w => all.includes(w)) ? (n.startsWith(q[0]) ? 2 : n.includes(q[0]) ? 1 : 0) : -1];
   }).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-  return l.length ? `<div class="lst">${l.map(a => li(a)).join('')}</div>` : empty('find', 'Nic jsem nenašel', 'Zkuste jiné slovo.');
+  return src + ((l.length ? `<div class="lst">${l.map(a => li(a)).join('')}</div>` : '') + fdBlock({ q: key(query).trim() }) || empty('find', 'Nic jsem nenašel', from ? 'Zkuste jiné slovo nebo všechny zdroje.' : 'Zkuste jiné slovo.'));
 }
 
 // ---------- detail ----------
@@ -190,12 +224,15 @@ function md(t) {
   }
   return out + (ul ? '</ul>' : '');
 }
+/** Popisy z F-Droidu mívají HTML; převede se na jednoduchý text, který umí md(). */
+const unhtml = t => /<\/?[a-z]/i.test(t) ? t.replace(/<li[^>]*>/gi, '\n- ').replace(/<\/(p|ul|ol|li|h\d|div)>|<br\s*\/?>/gi, '\n\n').replace(/<\/?(b|strong)>/gi, '**').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&') : t.replace(/\n(?![\n*-])/g, '\n\n');
+const ANTI = { Ads: 'reklamy', Tracking: 'sledování', NonFreeNet: 'závislost na nesvobodné síťové službě', NonFreeAdd: 'nabízí nesvobodné doplňky', NonFreeDep: 'potřebuje nesvobodnou aplikaci', NonFreeAssets: 'nesvobodné soubory', UpstreamNonFree: 'původní verze není zcela svobodná', NSFW: 'obsah pro dospělé', KnownVuln: 'známá bezpečnostní chyba', DisabledAlgorithm: 'zastaralý podpis', NoSourceSince: 'zdrojový kód už není dostupný', TetheredNet: 'pevně daná síťová služba' };
 /** Novinky z CHANGELOG.md, jinak text vydání na GitHubu. */
 async function news(a) {
   if (a.id in logs) return;
   logs[a.id] = '';
   let t = '';
-  try {
+  if (a.log) try {
     const r = await fetch(a.log);
     if (r.ok) {
       const parts = (await r.text()).split(/^##\s+/m).slice(1), v = a.latest.ver.replace(/[.+]/g, '\\$&');
@@ -203,7 +240,7 @@ async function news(a) {
       if (p) t = p.slice(p.indexOf('\n') + 1);
     }
   } catch (e) { delete logs[a.id]; }
-  const h = md((t.trim() || a.latest.body || '').slice(0, 5000)) || '<p>Autor k této verzi nic nenapsal.</p>';
+  const h = md((t.trim() || unhtml((a.fd ? get(a.id) || a : a).latest.body || '')).slice(0, 5000)) || '<p>Autor k této verzi nic nenapsal.</p>';
   if (a.id in logs) logs[a.id] = h;
   document.querySelectorAll('[data-log]').forEach(e => { if (e.dataset.log === a.id) e.innerHTML = h; });
 }
@@ -223,18 +260,19 @@ const label = j => ({ queued: 'Čeká ve frontě', verify: 'Kontroluji soubor', 
 function detail(a) {
   const id = `data-id="${esc(a.id)}"`, r = a.rating, L = a.latest;
   return `<div class="bar"><button class="ib" data-do="back" aria-label="Zpět">${ico('back')}</button><b></b><button class="ib" data-do="share" ${id} aria-label="Sdílet">${ico('share')}</button></div>
-  <div class="hd">${icon(a)}<div><h1>${esc(a.name)}</h1><button class="lk" data-do="url" data-id="https://github.com/${esc(a.owner)}">${a.owner === MAIN ? 'Marek Chromý' : esc(a.owner)}</button><div class="sub">${esc(a.kids ? 'Pro děti' : CATS[a.cat] || 'Aplikace')}${a.isNew ? ' · <span class="new">Nové</span>' : ''}</div></div></div>
-  <div class="stats"><div><b>${r ? num(r.avg) + ico('star') : '–'}</b>${r ? plural(r.count, 'hodnocení', 'hodnocení', 'hodnocení') : 'Bez hodnocení'}</div><div><b>${a.dl}</b>stažení</div><div><b>${esc(L.ver)}</b>${ago(L.date)}</div><div><b>${size(L.size) || '–'}</b>velikost</div></div>
+  <div class="hd">${icon(a)}<div><h1>${esc(a.name)}</h1><button class="lk" data-do="url" data-id="${esc(a.fd ? a.page : 'https://github.com/' + a.owner)}">${a.owner === MAIN ? 'Marek Chromý' : esc(a.author || a.owner)}</button><div class="sub">${esc(kind(a))}${a.fd ? ' · ' + esc(a.owner) : ''}${a.isNew ? ' · <span class="new">Nové</span>' : ''}</div></div></div>
+  <div class="stats"><div><b>${r ? num(r.avg) + ico('star') : '–'}</b>${r ? plural(r.count, 'hodnocení', 'hodnocení', 'hodnocení') : 'Bez hodnocení'}</div>${a.fd ? '' : `<div><b>${a.dl}</b>stažení</div>`}<div><b>${esc(L.ver)}</b>${ago(L.date)}</div><div><b>${size(L.size) || '–'}</b>velikost</div></div>
   <div data-act="${esc(a.id)}">${actions(a)}</div>
   <div class="row shots" data-keep="shots">${a.shots.length ? a.shots.map((s, i) => `<button data-do="shot" ${id} data-i="${i}" aria-label="${esc(s.caption || 'Obrázek')}"><img src="${esc(s.src)}" alt="${esc(s.caption)}" loading="lazy"></button>`).join('')
     : a.features.slice(0, 6).map(f => `<div class="pc" style="${grad(a)}">${ico('star')}<span>${esc(f)}</span></div>`).join('')}</div>
-  <h2>O aplikaci</h2><div class="tx"><p style="color:var(--tx)">${esc(a.tagline || 'Autor zatím popis nenapsal.')}</p>${a.features.length ? `<ul>${a.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>
+  <h2>O aplikaci</h2><div class="tx"><p style="color:var(--tx)">${esc(a.tagline || 'Autor zatím popis nenapsal.')}</p>${a.desc ? '<div style="margin-top:7px">' + md(unhtml(a.desc)) + '</div>' : ''}${a.features.length ? `<ul>${a.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>
+  ${a.anti && a.anti.length ? `<div class="box"><b>F-Droid upozorňuje</b><p class="sub" style="white-space:normal">${esc(a.anti.map(x => ANTI[x] || x).join(', '))}</p></div>` : ''}
   <h2>Co je nového <small>${esc(L.ver)}${L.pre ? ', zkušební verze' : ''}</small></h2><div class="tx" data-log="${esc(a.id)}">${logs[a.id] || ''}</div>
   <h2>Hodnocení</h2>${r ? `<div class="rt"><div><div class="n">${num(r.avg)}</div>${stars(r.avg)}</div><div class="hist">${[5, 4, 3, 2, 1].map(n => `<div>${n}<s><i class="grad" style="width:${r.hist[n - 1] / r.count * 100}%"></i></s></div>`).join('')}</div></div>` : '<div class="tx">Zatím nikdo veřejně nehodnotil. Buďte první.</div>'}
   <div class="box"><b>${a.mine ? 'Vaše hodnocení' : 'Jak se vám líbí?'}</b><div class="pick">${[1, 2, 3, 4, 5].map(n => `<button class="${a.mine && n <= a.mine.stars ? 'on' : ''}" data-do="rate" ${id} data-i="${n}" aria-label="${plural(n, 'hvězdička', 'hvězdičky', 'hvězdiček')}">${ico('star')}</button>`).join('')}</div>${a.mine && a.mine.text ? `<p class="sub" style="white-space:normal">${esc(a.mine.text)}</p>` : ''}</div>
   ${r ? r.reviews.map(v => `<div class="rev"><div class="w"><span class="av" style="background:hsl(${hue(v.who)} 45% 42%)">${esc(v.who[0].toUpperCase())}</span><div><b>${esc(v.who)}</b><div class="meta">${stars(v.stars)} ${day(v.date)}</div></div></div>${v.text ? `<div class="tx" style="padding:6px 0 0">${esc(v.text)}</div>` : ''}</div>`).join('') : ''}
-  <h2>Podrobnosti</h2><div class="tb"><span>Verze</span><span>${esc(L.ver)}</span>${a.have ? `<span>V telefonu</span><span>${esc(a.have)}</span>` : ''}<span>Vydáno</span><span>${day(L.date)}</span>${L.file ? `<span>Soubor</span><span>${esc(L.file)}</span>` : ''}${a.pkg ? `<span>Balíček</span><span>${esc(a.pkg)}</span>` : ''}</div>
-  <div class="act" style="padding-top:16px">${a.manual ? `<button class="btn sec big" data-do="url" data-id="${esc(a.manual)}">Návod</button>` : ''}<button class="btn sec big" data-do="url" data-id="https://github.com/${esc(a.owner)}/${esc(a.repo)}">GitHub</button></div>
+  <h2>Podrobnosti</h2><div class="tb"><span>Verze</span><span>${esc(L.ver)}</span>${a.have ? `<span>V telefonu</span><span>${esc(a.have)}</span>` : ''}<span>Vydáno</span><span>${day(L.date)}</span>${L.file ? `<span>Soubor</span><span>${esc(L.file)}</span>` : ''}${a.license ? `<span>Licence</span><span>${esc(a.license)}</span>` : ''}${a.pkg ? `<span>Balíček</span><span>${esc(a.pkg)}</span>` : ''}</div>
+  <div class="act" style="padding-top:16px">${a.manual ? `<button class="btn sec big" data-do="url" data-id="${esc(a.manual)}">Návod</button>` : ''}<button class="btn sec big" data-do="url" data-id="${esc(a.fd ? a.page : `https://github.com/${a.owner}/${a.repo}`)}">${a.fd ? esc(a.owner) : 'GitHub'}</button>${a.src ? `<button class="btn sec big" data-do="url" data-id="${esc(a.src)}">Zdrojový kód</button>` : ''}</div>
   ${a.history.length > 1 ? `<h2>Starší verze</h2>${a.history.slice(1, 9).map(h => `<button class="ver" data-do="url" data-id="${esc(h.page)}"><span>${esc(h.ver)}${h.pre ? ' <span class="sub">zkušební</span>' : ''}</span><span class="sub">${day(h.date)}</span></button>`).join('')}` : ''}`;
 }
 /** GitHub účty, ze kterých obchod bere aplikace. */
@@ -244,7 +282,8 @@ function sources() {
   const on = mainOn(), cnt = k => plural(k, 'aplikace', 'aplikace', 'aplikací');
   return row(MAIN, MAIN, on ? 'Marek Chromý, ' + cnt(n(MAIN)) : 'Vypnuto, hlídá se jen AppForge', `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="Aplikace od ${MAIN}" data-do="toggle" data-id="main" data-i="${on ? 0 : 1}"></button>`)
     + S.sources.map(s => { const k = s.owner + (s.repo ? '/' + s.repo : ''), c = n(s.owner, s.repo); return row(s.owner, k, s.err || (c ? cnt(c) : S.busy || !s.checked ? 'Hledám aplikace…' : 'Zatím žádné vydání s APK'), `<button class="ib" data-do="unsource" data-id="${esc(k)}" aria-label="Odebrat ${esc(k)}">${ico('x')}</button>`, s.err); }).join('')
-    + `<div class="act" style="padding-top:8px"><button class="btn sec big" data-do="add">${ico('plus').replace('<svg', '<svg width="19"')}Přidat GitHub</button></div>`;
+    + `<div class="act" style="padding-top:8px"><button class="btn sec big" data-do="add">${ico('plus').replace('<svg', '<svg width="19"')}Přidat GitHub</button></div>`
+    + S.fd.map(f => `<button class="opt" role="switch" aria-checked="${f.on}" data-do="toggle" data-id="fd_${f.id}" data-i="${f.on ? 0 : 1}"><span class="t"><b>${f.id === 'fdroid' ? 'Povolit F-Droid' : 'Povolit ' + esc(f.name)}</b><span class="sub" style="white-space:normal${f.err ? ';color:var(--bad)' : ''}">${esc(f.on && f.err ? f.err : f.on && f.status ? f.status : f.on && f.n ? cnt(f.n) + ', seznam z ' + day(f.ts) : f.id === 'fdroid' ? 'Tisíce svobodných aplikací. Ty z GitHubu zůstanou první.' : 'Další svobodné aplikace přímo od vývojářů.')}</span></span><span class="sw ${f.on ? 'on' : ''}"></span></button>`).join('');
 }
 function settings() {
   const on = (k, d) => (k in S.set ? S.set[k] : d ? '1' : '0') === '1', me = S.apps.find(a => a.self), th = S.set.theme || 'dark', h = S.set.hours || '6';
@@ -280,11 +319,12 @@ function head() {
     : `<span class="logo grad">${ico('bag')}</span><b>AppForge</b><button class="ib" data-do="find" aria-label="Hledat">${ico('find')}</button><button class="ib ${S.busy ? 'spin' : ''}" data-do="refresh" aria-label="Zkontrolovat GitHub">${ico('sync')}</button><button class="ib" data-do="settings" aria-label="Nastavení">${ico('gear')}</button>`;
   if (find) { const q = $('#q'); q.value = query; q.oninput = () => { query = q.value; draw(); }; q.focus(); }
 }
+const body = () => (S.error && S.apps.length ? `<div class="note">${esc(S.error)}</div>` : '') + (query !== null ? results() : TABS[tab][2]());
 function draw() {
   head();
   const n = ups().length;
   fill($('#nav'), TABS.map(([i, t], k) => `<button class="${k === tab && query === null ? 'on' : ''}" data-do="tab" data-id="${k}"><i>${ico(i)}</i>${t}${k === 3 && n ? `<u>${n}</u>` : ''}</button>`).join(''));
-  fill($('#main'), (S.error && S.apps.length ? `<div class="note">${esc(S.error)}</div>` : '') + (query !== null ? results() : TABS[tab][2]()));
+  fill($('#main'), body());
   if (tab === 3 && query === null) ups().forEach(news);
   const box = $('#pages');
   while (box.children.length > stack.length) box.lastChild.remove();
@@ -297,7 +337,7 @@ function draw() {
     if (a) { fill(el, detail(a)); news(a); } else if (!S.busy) fill(el, `<div class="bar"><button class="ib" data-do="back" aria-label="Zpět">${ico('back')}</button></div>` + empty('find', 'Aplikace už tu není', 'Na GitHubu zmizela, nebo ji autor schoval.'));
   });
 }
-let shownTheme = '';
+let shownTheme = '', fdSig = '';
 function theme() {
   let k = S.set.theme || 'dark';
   if (k === 'system') k = matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark';
@@ -312,6 +352,9 @@ function refresh() {
   const r = A.state(); if (r === raw) return;
   const was = S.apps; raw = r; S = JSON.parse(r);
   was.forEach(o => { const a = get(o.id); if (a && a.latest.tag !== o.latest.tag) delete logs[a.id]; });
+  // změnilo se něco kolem F-Droidu: nahraný seznam načíst znovu ve stejné délce
+  const f = JSON.stringify([S.fd.map(x => [x.on, x.n, x.ts]), S.apps.filter(a => a.fd).map(a => [a.id, a.status, a.have]), S.apps.map(a => a.mine)]);
+  if (f !== fdSig) { fdSig = f; FD = {}; HF = null; const n = FL.l.length; if (FL.k) { const w = JSON.parse(FL.k); FL.k = ''; fdItems(w, Math.max(40, n)); } }
   theme(); draw();
 }
 /** Průběh stahování: mění se jen čísla, nic se nepřekresluje. */
@@ -366,15 +409,15 @@ const DO = {
   tab: i => pick(+i), app: i => { stack.push({ app: i }); draw(); }, settings: () => { stack.push('settings'); draw(); }, back, close: () => { waiting = null; closeSheet(); },
   find: () => { scroll[tab] = $('#main').scrollTop; query = ''; draw(); $('#main').scrollTop = 0; },
   refresh: () => { if (!S.busy) { A.refresh(); toast('Procházím GitHub…'); } },
-  install: i => install([i]), allup: () => install(ups().sort((a, b) => a.self - b.self).map(a => a.id)),
+  install: i => install([i]), allup: () => install(ups().sort((a, b) => a.self - b.self || !!a.fd - !!b.fd).map(a => a.id)),
   cancel: i => A.cancel(i), open: i => A.open(get(i).pkg), uninstall: i => A.uninstall(get(i).pkg),
-  perm: () => { closeSheet(); A.permission(); }, url: u => A.url(u), share: i => { const a = get(i); A.share(`${a.name}: ${a.tagline}\nhttps://github.com/${a.owner}/${a.repo}/releases`); },
+  perm: () => { closeSheet(); A.permission(); }, url: u => A.url(u), share: i => { const a = get(i); A.share(`${a.name}: ${a.tagline}\n${a.fd ? a.page : `https://github.com/${a.owner}/${a.repo}/releases`}`); },
   shot: (i, n) => { stack.push({ shots: get(i).shots, i: n }); draw(); },
   add: addSheet, unsource: i => { A.removeSource(i); toast('Zdroj je pryč, nainstalované aplikace zůstaly.'); },
   addsrc: () => { const e = A.addSource($('#src').value); if (e) { $('#srcerr').textContent = e; $('#src').focus(); $('#src').select(); } else { closeSheet(); toast('Hledám aplikace…'); } },
   from: i => { from = (i || '').trim(); draw(); },
-  all: i => { if (i.startsWith('src:')) { from = i.slice(4); cat = ''; pick(shown().some(a => a.owner === from && a.cat !== 'games') ? 1 : 2); } else if (i === 'games') pick(2); else { cat = i === 'media' ? 'media' : ''; sort = 'new'; pick(1); } },
-  cat: i => { cat = i; draw(); }, sort: i => { sort = i; draw(); }, hours: i => A.set('hours', i), theme: i => A.set('theme', i), toggle: (i, n) => A.set(i, String(n)),
+  all: i => { if (i.startsWith('src:')) { from = i.slice(4); cat = fdCat = ''; pick(isFd(from) || shown().some(a => a.owner === from && a.cat !== 'games') ? 1 : 2); } else if (i === 'games') pick(2); else { cat = i === 'media' ? 'media' : ''; sort = 'new'; pick(1); } },
+  fdcat: i => { fdCat = i; draw(); }, cat: i => { cat = i; draw(); }, sort: i => { sort = i; draw(); }, hours: i => A.set('hours', i), theme: i => A.set('theme', i), toggle: (i, n) => A.set(i, String(n)),
   rate: (i, n) => rateSheet(get(i), n),
   save: i => { A.rate(i, draft, $('#sheet textarea').value.trim()); closeSheet(); toast('Uloženo'); },
   publish: i => {
@@ -388,6 +431,7 @@ document.addEventListener('click', e => {
   if (b.tagName === 'BUTTON') A.tick();
   DO[b.dataset.do](b.dataset.id, +b.dataset.i);
 });
+$('#main').addEventListener('scroll', e => { const m = e.target; if (m.scrollTop + m.clientHeight * 2 > m.scrollHeight) fdMore(); }, { passive: true });
 document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; if (e.target.id === 'q') e.target.blur(); if (e.target.id === 'src') DO.addsrc(); });
 
 refresh();

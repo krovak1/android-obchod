@@ -29,6 +29,8 @@ for n in r.iter("node"):
         a = list(map(int, re.findall(r"\d+", n.get("bounds")))); print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
 P
 ); [ -n "$xy" ] && { echo "SYSTÉM: $t → $b"; adb shell input tap $xy; return 0; }; done; sleep 2; done; echo "SYSTÉM se neptal: $t"; return 1; }
+# počká, až text z obrazovky zmizí
+bez() { local n; for n in 1 2 3 4 5 6 7 8; do ui "$1"; text "$1" | grep -qF "$2" || return 0; sleep 2; done; fail "Na obrazovce $1 zůstalo: $2" "$(text "$1")"; return 1; }
 je() { local n; for n in $(seq 15); do adb shell pm path $HRA 2>/dev/null | grep -q package && return 0; sleep 2; done; return 1; }
 
 adb install -r debug.apk || { fail "Instalace obchodu" ""; exit 1; }
@@ -69,12 +71,26 @@ napis() {   # text, čekání, enter|klepnout
 adb shell pm uninstall $HRA >/dev/null; faze 1; tap "Domů" 08-podpis; sleep 2; ui 10; tap "Nastavení" 10; sleep 2; shot 10-zdroje; has 10-zdroje "Zdroje"; tap "Přidat GitHub" 10-zdroje; sleep 3
 napis "a--b" 2 enter; shot 11-preklep; has 11-preklep "nevypadá jako GitHub"
 napis "neexistuje404" 9 enter; ui 12; has 12 "Tenhle účet na GitHubu není"
-tap "Odebrat neexistuje404" 12; sleep 2; ui 12; text 12 | grep -q "Odebrat neexistuje404" && fail "Zdroj nejde odebrat" "$(text 12)"
-tap "Přidat GitHub" 12; sleep 3; napis "github.com/jinyautor" 10 klepnout; shot 13-pridany; has 13-pridany "JinyAutor"; has 13-pridany "Odebrat JinyAutor"
+tap "Odebrat neexistuje404" 12; sleep 4; bez 12 "Odebrat neexistuje404"
+sleep 2; ui 12; tap "Přidat GitHub" 12; sleep 4; napis "github.com/jinyautor" 10 klepnout; shot 13-pridany; has 13-pridany "JinyAutor"; has 13-pridany "Odebrat JinyAutor"
 N=$(adb shell dumpsys notification --noredact); echo "$N" | grep -q "Nová aplikace: cizi-hra" && fail "Přidaný účet nemá hlásit staré aplikace jako nové" ""
 start "--es go app/JinyAutor/cizi-hra" 5; shot 14-cizi; has 14-cizi "Hra od jiného autora"; has 14-cizi "JinyAutor"
 tap "Nainstalovat" 14-cizi; potvrd || fail "Instalace z cizího účtu" "$(adb logcat -d -s AppForge | tail -8)"
 je || fail "Cizí hra se nenainstalovala" "$(adb logcat -d -s AppForge | tail -8)"; sleep 4; shot 15-cizi; has 15-cizi "Odinstalovat"; crash "cizí účet"
+
+# skutečný seznam F-Droidu: výchozí stav vypnuto, zapnutí, podpis, instalace, vypnutí
+if [ -s /tmp/gh/fd/balicek ]; then
+  FP=$(cat /tmp/gh/fd/balicek); echo "F-Droid: $FP"
+  grep -q "/fd/" /tmp/server.log && fail "F-Droid se stahuje, i když je vypnutý" "$(grep /fd/ /tmp/server.log | head -3)"
+  start "--es go domu" 3; ui 16; tap "Nastavení" 16; sleep 3; ui 16; tap "Odebrat JinyAutor" 16; sleep 4; bez 16 "Odebrat JinyAutor"
+  tap "Povolit F-Droid" 16; for n in $(seq 40); do sleep 4; ui 16; text 16 | grep -q "seznam z" && break; done
+  shot 16-fdroid; has 16-fdroid "seznam z"; adb logcat -d -s AppForge | grep fdroid; crash "F-Droid"
+  start "--es go app/fd:$FP" 5; shot 17-fdapp; has 17-fdapp "$FP"; tap "Nainstalovat" 17-fdapp; potvrd || fail "Instalace z F-Droidu" "$(adb logcat -d -s AppForge | tail -8)"
+  sleep 12; shot 18-fdapp; has 18-fdapp "Odinstalovat"; adb shell pm path "$FP" | grep -q package || fail "Aplikace z F-Droidu se nenainstalovala" "$(adb logcat -d -s AppForge | tail -8)"
+  start "--es go moje" 4; shot 19-moje; has 19-moje "Z F-Droidu"
+  ui 20; tap "Aplikace" 20; sleep 4; shot 20-filtr; has 20-filtr "Všechny zdroje"; tap "F-Droid" 20-filtr; sleep 3; shot 21-filtr; has 21-filtr "Nejnovější"
+  tap "Nastavení" 21-filtr; sleep 3; ui 22; tap "Povolit F-Droid" 22; sleep 5; shot 22-vypnuto; has 22-vypnuto "Tisíce svobodných"; bez 22-vypnuto "seznam z"; crash "vypnutí F-Droidu"
+else echo "::warning title=API $API::F-Droid nebyl dostupný, jeho zkouška se přeskočila"; fi
 
 # čistý obchod při vyčerpaném limitu API: čte webové stránky vydání
 faze 4; adb shell pm clear $PKG >/dev/null; [ "$API" -ge 33 ] && adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS

@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
         if (BuildConfig.DEBUG && getIntent().hasExtra("base")) {       // zkouška v emulátoru proti náhradnímu GitHubu
             String s = getIntent().getStringExtra("base");
             Net.api = s + "/api"; Net.web = s + "/web"; Net.raw = s + "/raw"; Net.site = s + "/site/";
+            FDroid.REPOS[0].url = s + "/fd";
         }
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -101,7 +102,7 @@ public class MainActivity extends Activity {
                 ((FrameLayout.LayoutParams) v.getLayoutParams()).bottomMargin = k.bottom;
                 v.requestLayout();
                 if (k.bottom > 0) bt = 0;
-            } else { t = i.getSystemWindowInsetTop(); bt = i.getSystemWindowInsetBottom(); l = i.getSystemWindowInsetLeft(); r = i.getSystemWindowInsetRight(); }
+            } else { t = i.getSystemWindowInsetTop(); bt = i.getSystemWindowInsetBottom(); l = i.getSystemWindowInsetLeft(); r = i.getSystemWindowInsetRight(); if (bt > i.getStableInsetBottom()) bt = 0; }    // klávesnice okno zmenší sama
             float d = getResources().getDisplayMetrics().density;
             insets = String.format(Locale.US, "insets(%.1f,%.1f,%.1f,%.1f)", t / d, r / d, bt / d, l / d);
             js(insets);
@@ -141,7 +142,7 @@ public class MainActivity extends Activity {
 
     private void take(Intent i) {
         String g = i.getStringExtra("go");
-        if (g == null || !g.matches("[A-Za-z0-9/._-]{1,80}")) return;
+        if (g == null || !g.matches("[A-Za-z0-9/._:-]{1,200}")) return;
         go = g;
         js("go(" + JSONObject.quote(g) + ")");
     }
@@ -209,13 +210,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void uninstall(String p) { runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + p)))); }
 
         @JavascriptInterface public void set(String k, String v) {
-            if (!k.matches("theme|auto|beta|hours|notifyUpdates|notifyNew|main")) return;
+            if (!k.matches("theme|auto|beta|hours|notifyUpdates|notifyNew|main|fd_fdroid|fd_izzy")) return;
             Store.set(k, v);
             if (k.equals("hours")) CheckJob.plan(getApplicationContext(), true);
             if (v.equals("1") && !k.equals("beta")) runOnUiThread(MainActivity.this::askNotify);
             Store.changed();
+            if (k.startsWith("fd_")) FDroid.toggled();
             if (k.equals("main") && v.equals("1")) Store.again();
         }
+
+        /** Stránka seznamu F-Droidu. */
+        @JavascriptInterface public String fdList(String w) {
+            try { return FDroid.list(new JSONObject(w), Store.pkgs(Store.apps())).toString(); } catch (JSONException e) { return "[]"; }
+        }
+        @JavascriptInterface public String fdApp(String id) { return String.valueOf(FDroid.app(id)); }
+        @JavascriptInterface public String fdCats(String repo) { return FDroid.cats(repo).toString(); }
 
         /** Přidá GitHub účet nebo repozitář. Vrátí text chyby, nebo nic. */
         @JavascriptInterface public String addSource(String s) { return Store.addSource(s); }

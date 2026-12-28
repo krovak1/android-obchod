@@ -8,6 +8,10 @@ Vlastní obchod pro Android s aplikacemi z [github.com/krovak1](https://github.c
 
 Nastavení → Zdroje → Přidat GitHub: jméno účtu (`jmeno`), odkaz, nebo jeden repozitář (`jmeno/repozitar`). U cizího účtu se prochází 60 naposledy měněných repozitářů. Cizí aplikace nikdo nekontroluje, přidávejte jen autory, kterým věříte.
 
+## F-Droid
+
+Nastavení → Zdroje → Povolit F-Droid, případně IzzyOnDroid. Dokud jsou vypnuté, nic se z nich nestahuje. Seznam aplikací se po zapnutí stáhne hned, pak nejvýš dvakrát denně a jen přes Wi-Fi. Obchod ověřuje podpis seznamu i otisk každého souboru. Aplikací z Google Play a s jiným podpisem se nedotýká.
+
 ## Odkud bere data
 
 - **Aplikace a verze:** projde všechny veřejné repozitáře. Kde je ve vydání (Release) soubor `.apk`, tam je aplikace. Do obchodu se nic nepřidává ručně.

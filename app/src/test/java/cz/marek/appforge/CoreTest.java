@@ -133,5 +133,30 @@ public class CoreTest {
         assertTrue(Core.ratings(new JSONArray().put(issue("a", "2026", "appforge:jiny/hra:3"))).containsKey("jiny/hra"));
     }
 
+    private static JSONObject ver(String name, int code, int min, int target, String signer, String abi, boolean beta) throws Exception {
+        JSONObject man = new JSONObject().put("versionName", name).put("versionCode", code).put("usesSdk", new JSONObject().put("minSdkVersion", min).put("targetSdkVersion", target)).put("signer", new JSONObject().put("sha256", new JSONArray().put(signer)));
+        if (!abi.isEmpty()) man.put("nativecode", new JSONArray().put(abi));
+        JSONObject v = new JSONObject().put("added", 5).put("file", new JSONObject().put("name", "/a_" + code + ".apk").put("sha256", "AB" + code).put("size", 7)).put("manifest", man);
+        return beta ? v.put("releaseChannels", new JSONArray().put("Beta")) : v;
+    }
+
+    @Test public void fdroid() throws Exception {
+        JSONObject p = new JSONObject().put("metadata", new JSONObject().put("name", new JSONObject().put("de", "D").put("en-US", "Name").put("cs", "Název")).put("summary", new JSONObject().put("en-US", "Text"))
+                        .put("icon", new JSONObject().put("en-US", new JSONObject().put("name", "/icons/a.png"))).put("categories", new JSONArray().put("Games")).put("preferredSigner", "aa").put("lastUpdated", 9)
+                        .put("screenshots", new JSONObject().put("phone", new JSONObject().put("en-US", new JSONArray().put(new JSONObject().put("name", "/a/1.png"))))))
+                .put("versions", new JSONObject().put("1", ver("1.0", 1, 21, 34, "aa", "", false)).put("2", ver("1.1", 2, 21, 34, "AA", "arm64-v8a", false)).put("3", ver("1.1x", 3, 21, 34, "aa", "x86_64", false))
+                        .put("4", ver("2.0", 4, 21, 34, "bb", "", false)).put("5", ver("3.0b", 5, 21, 34, "aa", "", true)).put("6", ver("4.0", 6, 99, 99, "aa", "", false)));
+        JSONObject r = Fd.row("org.a", p, ARM, 34);
+        assertEquals("Název", r.getString("name"));
+        assertEquals("/icons/a.png", r.getString("icon"));
+        assertEquals("[\"/a/1.png\"]", r.getJSONArray("shots").toString().replace("\\/", "/"));
+        assertEquals("1.1", r.getJSONObject("best").getString("ver"));       // ne x86, beta, novější Android ani jiný podpis
+        assertEquals("ab2", r.getJSONObject("best").getString("sha"));
+        assertEquals("2.0", r.getJSONObject("alts").getJSONObject("bb").getString("ver"));
+        assertNull(Fd.row("org.a", p, ARM, 20));
+        assertNull(Fd.row("org.a", new JSONObject().put("metadata", new JSONObject()).put("versions", new JSONObject().put("1", ver("1", 1, 5, 19, "aa", "", false))), ARM, 34));
+        assertTrue(Core.ratings(new JSONArray().put(issue("a", "2026", "appforge:fd:org.a:3"))).containsKey("fd:org.a"));
+    }
+
     @Test public void names() throws Exception { assertEquals("casovaosa", Core.key("Časová osa")); }
 }

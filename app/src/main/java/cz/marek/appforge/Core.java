@@ -18,7 +18,7 @@ final class Core {
     static final String OWNER = "krovak1", SELF = "android-obchod";
     private static final Pattern NUM = Pattern.compile("\\d+(?:\\.\\d+)*");
     private static final Pattern PRE = Pattern.compile("(?i)(?:^|[-_. \\d])(alpha|beta|rc|dev|rtm|pre|preview|test|nahled)[-_. ]?(\\d*)");
-    private static final Pattern MARK = Pattern.compile("appforge:([A-Za-z0-9._/-]+):([1-5])");
+    private static final Pattern MARK = Pattern.compile("appforge:([A-Za-z0-9._/:-]+):([1-5])");
 
     private Core() {}
 

@@ -144,11 +144,13 @@ final class Jobs {
         if (a == null) throw new Stop("gone", "Aplikace už na GitHubu není.");
         JSONObject r = a.getJSONObject("latest");
         String url = r.getString("url");
+        boolean fd = a.optBoolean("fd");
         String from = Net.web + "/" + a.getString("owner") + "/" + a.getString("repo") + "/releases/download/";
+        if (fd) for (FDroid.Repo x : FDroid.REPOS) if (x.name.equals(a.getString("owner"))) from = x.url + "/";
         if (!url.regionMatches(true, 0, from, 0, from.length())) throw new Stop("url", "Neznámá adresa ke stažení.");
         File dir = new File(c.getCacheDir(), "apk");
         dir.mkdirs();
-        File f = new File(dir, (a.getString("key") + "-" + r.getString("tag")).replaceAll("[^A-Za-z0-9._-]", "_") + ".apk");
+        File f = new File(dir, (a.getString("key") + "-" + r.getString("tag") + (fd ? "-" + r.getString("sha").substring(0, 8) : "")).replaceAll("[^A-Za-z0-9._-]", "_") + ".apk");
         File[] old = dir.listFiles();
         if (old != null) for (File x : old) if (!x.getName().startsWith(f.getName()) && System.currentTimeMillis() - x.lastModified() > Core.DAY) x.delete();
         j.total = r.optLong("size");
@@ -166,7 +168,8 @@ final class Jobs {
         PackageInfo n = m.getPackageArchiveInfo(f.getPath(), flag);
         if (n == null) { f.delete(); throw new Stop("apk", "Soubor není platná aplikace, nebo potřebuje novější Android."); }
         if (n.applicationInfo != null && n.applicationInfo.minSdkVersion > Build.VERSION.SDK_INT) throw new Stop("sdk", "Aplikace potřebuje novější Android, než je v tomto telefonu.");
-        Store.learned(a.getString("key"), n.packageName);
+        if (!fd) Store.learned(a.getString("key"), n.packageName);
+        else if (!n.packageName.equals(a.getString("pkg"))) { f.delete(); throw new Stop("apk", "V souboru je jiná aplikace, než má být."); }
         PackageInfo have = null;
         try { have = m.getPackageInfo(n.packageName, flag); } catch (PackageManager.NameNotFoundException ignored) { }
         if (have != null) {
@@ -176,14 +179,14 @@ final class Jobs {
         }
         if (j.stop) throw new Stop("cancel", "");
         install(c, j, f, n.packageName);
-        Store.installed(n.packageName, r.getString("tag"), a.getString("key"));
+        if (!fd) Store.installed(n.packageName, r.getString("tag"), a.getString("key"));
         f.delete();
     }
 
     private static long code(PackageInfo p) { return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode; }
 
     @SuppressWarnings("deprecation")
-    private static Set<Signature> sign(PackageInfo p) {
+    static Set<Signature> sign(PackageInfo p) {
         Signature[] s = null;
         SigningInfo i = Build.VERSION.SDK_INT >= 28 ? p.signingInfo : null;
         if (i != null) s = i.hasMultipleSigners() ? i.getApkContentsSigners() : i.getSigningCertificateHistory();

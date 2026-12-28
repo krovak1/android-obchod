@@ -53,6 +53,7 @@ final class Store {
         for (String k : new String[]{"repos", "installs", "mine", "set", "pkgs"}) if (db.optJSONObject(k) == null) put(db, k, new JSONObject());
         if (db.optJSONArray("sources") == null) put(db, "sources", new JSONArray());
         parse();
+        FDroid.init(ctx);
     }
 
     private static File file() { return new File(ctx.getFilesDir(), "obchod.json"); }
@@ -177,6 +178,7 @@ final class Store {
                 try { work(force); } catch (Exception e) { Log.w(TAG, "obnova", e); error = "Obnova se nepovedla: " + e.getMessage(); }
             } while (again);        // během obnovy přibyl zdroj
         } finally { busy.set(false); changed(); }
+        FDroid.sync(false);
         return true;
     }
 
@@ -524,14 +526,24 @@ final class Store {
                     o.put("have", kn.isEmpty() ? v : Core.version(kn)).put("ours", installer(p).equals(ctx.getPackageName()));
                 }
                 o.put("status", st);
-                o.put("rating", ratings.get(id)).put("mine", db.optJSONObject("mine").optJSONObject(id));
-                out.put(o);
+                out.put(rated(o, id));
             }
+            FDroid.installed(out, pkgs(out));
         } catch (JSONException e) { Log.w(TAG, "seznam", e); }
         return out;
     }
 
+    static synchronized JSONObject rated(JSONObject o, String id) { put(o, "rating", ratings.get(id)); put(o, "mine", db.optJSONObject("mine").optJSONObject(id)); return o; }
+
+    /** Balíčky, o které se stará GitHub; F-Droid je znovu nenabízí. */
+    static Set<String> pkgs(JSONArray a) {
+        Set<String> s = new LinkedHashSet<>();
+        for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optBoolean("fd") && !a.optJSONObject(i).optString("pkg").isEmpty()) s.add(a.optJSONObject(i).optString("pkg"));
+        return s;
+    }
+
     static JSONObject app(String id) {
+        if (id.startsWith("fd:")) return FDroid.app(id);
         JSONArray a = apps();
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("id").equals(id)) return a.optJSONObject(i);
         return null;
@@ -541,9 +553,12 @@ final class Store {
         List<JSONObject> l = new ArrayList<>();
         JSONArray a = apps();
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optInt("status") == Core.UPDATE) l.add(a.optJSONObject(i));
-        l.sort((p, q) -> Boolean.compare(p.optBoolean("self"), q.optBoolean("self")));     // sebe až nakonec, aktualizace obchod ukončí
+        l.sort((p, q) -> Integer.compare(rank(p), rank(q)));
         return l;
     }
+
+    /** GitHub první, pak F-Droid, sebe až nakonec: aktualizace obchod ukončí. */
+    private static int rank(JSONObject a) { return a.optBoolean("self") ? 2 : a.optBoolean("fd") ? 1 : 0; }
 
     static String state() {
         JSONObject o = new JSONObject();
@@ -554,6 +569,7 @@ final class Store {
             put(o, "error", error);
             put(o, "last", db.optLong("last"));
             put(o, "set", db.optJSONObject("set"));
+            put(o, "fd", FDroid.view());
             put(o, "sources", db.optJSONArray("sources"));
             put(o, "ver", BuildConfig.VERSION_NAME);
             put(o, "sdk", Build.VERSION.SDK_INT);
