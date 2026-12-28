@@ -209,12 +209,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void uninstall(String p) { runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + p)))); }
 
         @JavascriptInterface public void set(String k, String v) {
-            if (!k.matches("theme|auto|beta|hours|notifyUpdates|notifyNew")) return;
+            if (!k.matches("theme|auto|beta|hours|notifyUpdates|notifyNew|main")) return;
             Store.set(k, v);
             if (k.equals("hours")) CheckJob.plan(getApplicationContext(), true);
             if (v.equals("1") && !k.equals("beta")) runOnUiThread(MainActivity.this::askNotify);
             Store.changed();
+            if (k.equals("main") && v.equals("1")) Store.again();
         }
+
+        /** Přidá GitHub účet nebo repozitář. Vrátí text chyby, nebo nic. */
+        @JavascriptInterface public String addSource(String s) { return Store.addSource(s); }
+        @JavascriptInterface public void removeSource(String key) { Store.removeSource(key); }
 
         @JavascriptInterface public void rate(String id, int stars, String text) { Store.rate(id, stars, text); }
         @JavascriptInterface public void url(String u) { runOnUiThread(() -> MainActivity.this.url(u)); }

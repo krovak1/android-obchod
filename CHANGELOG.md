@@ -1,5 +1,11 @@
 # Změny
 
+## 1.1.0
+
+- **Další GitHub účty:** Nastavení → Zdroje → Přidat GitHub. Stačí jméno účtu, odkaz, nebo jeden konkrétní repozitář.
+- Aplikace z přidaných účtů se instalují, aktualizují a hlásí novinky stejně jako ostatní. Na úvodní stránce mají vlastní řadu a v seznamech jde filtrovat podle zdroje.
+- Aplikace od krovak1 jdou vypnout, kdo chce jen vlastní zdroje.
+
 ## 1.0.0
 
 - **Vlastní obchod** s aplikacemi z GitHubu krovak1: obrázky, popisy, novinky, počty stažení, hledání, řazení a šest motivů jako AudioForge.

@@ -54,8 +54,8 @@ final class Notes {
         for (int i = 0; i < all.length(); i++) {
             JSONObject a = all.optJSONObject(i);
             if (a.optLong("found") == 0 || a.optBoolean("self") || a.optInt("status") != Core.NONE || System.currentTimeMillis() - a.optLong("found") > 14 * Core.DAY) continue;
-            if (Store.fresh("nova:" + a.optString("repo")) && Store.on("notifyNew", true))
-                nm(c).notify(100 + (a.optString("repo").hashCode() & 0xffff), base(c, "nove", "Nová aplikace: " + a.optString("name"), a.optString("tagline"), open(c, "app/" + a.optString("id"))).build());
+            if (Store.fresh("nova:" + a.optString("key")) && Store.on("notifyNew", true))
+                nm(c).notify(100 + (a.optString("key").hashCode() & 0xffff), base(c, "nove", "Nová aplikace: " + a.optString("name"), a.optString("tagline"), open(c, "app/" + a.optString("id"))).build());
         }
     }
 }

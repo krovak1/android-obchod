@@ -4,6 +4,10 @@ Vlastní obchod pro Android s aplikacemi z [github.com/krovak1](https://github.c
 
 **Stažení:** [poslední vydání](https://github.com/krovak1/android-obchod/releases/latest). Dál se AppForge aktualizuje sám ze sebe.
 
+## Další GitHub účty
+
+Nastavení → Zdroje → Přidat GitHub: jméno účtu (`jmeno`), odkaz, nebo jeden repozitář (`jmeno/repozitar`). U cizího účtu se prochází 60 naposledy měněných repozitářů. Cizí aplikace nikdo nekontroluje, přidávejte jen autory, kterým věříte.
+
 ## Odkud bere data
 
 - **Aplikace a verze:** projde všechny veřejné repozitáře. Kde je ve vydání (Release) soubor `.apk`, tam je aplikace. Do obchodu se nic nepřidává ručně.

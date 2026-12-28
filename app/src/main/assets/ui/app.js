@@ -1,6 +1,6 @@
 'use strict';
 const A = window.Android, $ = s => document.querySelector(s);
-let S = { apps: [], jobs: {}, set: {} }, raw = '', tab = 0, query = null, cat = '', sort = 'new', stack = [], sheet = null, logs = {}, scroll = [0, 0, 0, 0];
+let S = { apps: [], jobs: {}, set: {}, sources: [] }, raw = '', tab = 0, query = null, cat = '', from = '', sort = 'new', stack = [], sheet = null, logs = {}, scroll = [0, 0, 0, 0];
 const NONE = 0, OK = 1, UPDATE = 2, NEWER = 3;
 
 // barvy jako AudioForge
@@ -21,6 +21,7 @@ const P = {
   game: 'M7.500 7h9a5.500 5.500 0 0 1 5.400 6.500l-.6 3.200a2.600 2.600 0 0 1-4.600 1.100L15 15.500H9l-1.700 2.300a2.600 2.600 0 0 1-4.600-1.100l-.6-3.200A5.500 5.500 0 0 1 7.500 7zM7 9.200v1.600H5.400v1.600H7V14h1.600v-1.600h1.600v-1.600H8.600V9.200zM15 12.800a1.100 1.100 0 1 0 0 .01zM17.500 10.400a1.100 1.100 0 1 0 0 .01z',
   mine: 'M12 3a9 9 0 0 1 8.300 5.500V5.200h2V12h-6.800v-2h3.100A7 7 0 0 0 5.300 10H3.200A9 9 0 0 1 12 3zM1.700 12h6.800v2H5.400a7 7 0 0 0 13.300 0h2.100a9 9 0 0 1-17.100 1.500v3.300h-2z',
   find: 'M10.500 3a7.500 7.500 0 0 1 5.900 12.100l4.700 4.700-1.400 1.400-4.700-4.700A7.500 7.500 0 1 1 10.500 3zm0 2a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11z',
+  plus: 'M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z',
   gear: 'M10.300 2h3.400l.5 2.600 1.700.7 2.200-1.500 2.400 2.400-1.500 2.200.7 1.700 2.600.5v3.400l-2.600.5-.7 1.700 1.500 2.200-2.400 2.400-2.200-1.500-1.700.7-.5 2.600h-3.400l-.5-2.600-1.700-.7-2.200 1.500-2.400-2.400L5 16.200l-.7-1.700-2.600-.5v-3.400l2.600-.5L5 8.400 3.500 6.200l2.400-2.400 2.200 1.500 1.700-.7zM12 8.700a3.300 3.300 0 1 0 0 6.600 3.300 3.300 0 0 0 0-6.600z',
   sync: 'M12 4a8 8 0 0 1 6.900 4H16v2h6V4h-2v2.300A10 10 0 0 0 2 12h2a8 8 0 0 1 8-8zm8 8a8 8 0 0 1-14.900 4H8v-2H2v6h2v-2.300A10 10 0 0 0 22 12z',
   back: 'M11.700 4.300 13.100 5.700 7.800 11H21v2H7.800l5.300 5.300-1.400 1.400L4 12z',
@@ -74,11 +75,13 @@ document.addEventListener('error', e => {
 }, true);
 
 const stars = n => `<span class="stars" aria-label="${num(n)} z 5">${ico('star').repeat(5)}<i style="width:${n * 20}%">${ico('star').repeat(5)}</i></span>`;
+const MAIN = 'krovak1', mainOn = () => S.set.main !== '0';
 function meta(a) {
   const m = [];
   if (a.isNew && a.status === NONE) m.push('<span class="new">Nové</span>');
   if (a.rating) m.push(`<span>${num(a.rating.avg)}</span>${ico('star')}`);
   m.push(`<span>${esc(a.kids ? 'Pro děti' : CATS[a.cat] || 'Aplikace')}</span>`);
+  if (a.owner !== MAIN) m.push(`<span>${esc(a.owner)}</span>`);
   if (a.latest.size) m.push(`<span>${size(a.latest.size)}</span>`);
   return `<span class="meta">${m.join('')}</span>`;
 }
@@ -112,8 +115,9 @@ const hero = ([a, t]) => `<button class="hc press" data-do="app" data-id="${esc(
 
 function home() {
   const all = shown(), u = ups();
+  const others = owners().filter(o => o !== MAIN);
   if (!all.length) return S.busy ? `<div class="row" style="padding-top:4px"><div class="hc sk"></div></div><h2>Hledám aplikace na GitHubu…</h2><div class="row">${'<div class="tile"><div class="ic sk"></div></div>'.repeat(4)}</div>`
-    : empty('sync', 'Zatím tu nic není', esc(S.error || 'Na GitHubu jsem nenašel žádné APK.'), '<br><br><button class="btn grad" data-do="refresh">Zkusit znovu</button>');
+    : empty('sync', 'Zatím tu nic není', esc(S.error || (mainOn() || S.sources.length ? 'Ve zdrojích jsem nenašel žádné APK.' : 'Přidejte GitHub, ze kterého chcete aplikace.')), `<br><br><button class="btn grad" data-do="${S.error || mainOn() ? 'refresh' : 'add'}">${S.error || mainOn() ? 'Zkusit znovu' : 'Přidat GitHub'}</button>`);
   return (u.length ? `<div class="up"><button class="stack" data-do="tab" data-id="3" aria-label="Moje aplikace">${u.slice(0, 3).map(icon).join('')}</button><button class="t" data-do="tab" data-id="3" style="flex:1;min-width:0"><b>${plural(u.length, 'aktualizace', 'aktualizace', 'aktualizací')}</b><span class="sub" style="display:block">${esc(u.map(a => a.name).join(', '))}</span></button><button class="btn grad" data-do="allup" ${u.every(a => busyJob(a.id)) ? 'disabled' : ''}>${u.length > 1 ? 'Všechny' : 'Aktualizovat'}</button></div>` : '')
     + `<div class="row hero" data-keep="hero">${heroes().map(hero).join('')}</div>`
     + shelf('Nové v obchodě', all.filter(a => a.isNew).sort((a, b) => b.first - a.first), a => ago(a.first))
@@ -122,21 +126,30 @@ function home() {
     + shelf('Pro děti', all.filter(a => a.kids))
     + shelf('Hry', all.filter(a => a.cat === 'games' && !a.kids), null, 'games')
     + shelf('Multimédia', all.filter(a => a.cat === 'media'), null, 'media')
-    + shelf('Práce a nástroje', all.filter(a => a.cat !== 'games' && a.cat !== 'media'));
+    + shelf('Práce a nástroje', all.filter(a => a.owner === MAIN && a.cat !== 'games' && a.cat !== 'media'))
+    + others.map(o => shelf('GitHub ' + esc(o), byDate(all.filter(a => a.owner === o)).slice(0, 12), null, 'src:' + esc(o))).join('');
 }
 const SORTS = { new: ['Nejnovější', byDate], dl: ['Nejstahovanější', byDl], best: ['Nejlépe hodnocené', l => [...l].sort((a, b) => avg(b) - avg(a) || b.dl - a.dl)], az: ['A–Z', l => [...l].sort((a, b) => a.name.localeCompare(b.name, 'cs'))] };
 const chips = (o, on, k) => `<div class="chips" data-keep="${k}">${Object.entries(o).map(([id, t]) => `<button class="chip ${id === on ? 'on' : ''}" data-do="${k}" data-id="${id}">${t}</button>`).join('')}</div>`;
+const owners = () => [...new Set(shown().map(a => a.owner))].sort((a, b) => (b === MAIN) - (a === MAIN) || a.localeCompare(b));
+/** Výběr zdroje, jen když je jich víc. */
+function srcs() {
+  const o = owners();
+  if (!o.includes(from)) from = '';
+  return o.length > 1 ? chips({ '': 'Všechny zdroje', ...Object.fromEntries(o.map(x => [x + ' ', esc(x)])) }, from && from + ' ', 'from') : '';
+}
+const mineSrc = a => !from || a.owner === from;
 const sorts = () => chips(Object.fromEntries(Object.entries(SORTS).map(([k, v]) => [k, v[0]])), sort, 'sort');
 function listing(l) { return `<div class="lst">${SORTS[sort][1](l).map(a => li(a)).join('')}</div>`; }
 function appsTab() {
-  const l = shown().filter(a => a.cat !== 'games'), c = { '': 'Všechny' };
+  const src = srcs(), l = shown().filter(a => a.cat !== 'games' && mineSrc(a)), c = { '': 'Všechny' };
   l.forEach(a => { c[a.cat || 'x'] = CATS[a.cat] || 'Ostatní'; });
   if (!(cat in c)) cat = '';
-  return (Object.keys(c).length > 2 ? chips(c, cat, 'cat') : '') + sorts() + (l.length ? listing(l.filter(a => !cat || (a.cat || 'x') === cat)) : empty('apps', 'Žádné aplikace', ''));
+  return src + (Object.keys(c).length > 2 ? chips(c, cat, 'cat') : '') + sorts() + (l.length ? listing(l.filter(a => !cat || (a.cat || 'x') === cat)) : empty('apps', 'Žádné aplikace', ''));
 }
 function gamesTab() {
-  const l = shown().filter(a => a.cat === 'games');
-  return sorts() + (l.length ? shelf('Pro děti', l.filter(a => a.kids)) + '<h2>Všechny hry</h2>' + listing(l) : empty('game', 'Žádné hry', ''));
+  const src = srcs(), l = shown().filter(a => a.cat === 'games' && mineSrc(a));
+  return src + sorts() + (l.length ? shelf('Pro děti', l.filter(a => a.kids)) + '<h2>Všechny hry</h2>' + listing(l) : empty('game', 'Žádné hry', ''));
 }
 function errBox(a) {
   const j = S.jobs[a.id]; if (!j || j.state !== 'error') return '';
@@ -153,7 +166,7 @@ function results() {
   const q = key(query).trim().split(/\s+/).filter(Boolean);
   if (!q.length) return shelf('Zkuste třeba', byDate(shown()).slice(0, 8));
   const l = shown().map(a => {
-    const n = key(a.name), all = key([a.name, a.tagline, a.features.join(' '), CATS[a.cat], a.kids ? 'děti pro deti' : '', a.repo].join(' '));
+    const n = key(a.name), all = key([a.name, a.tagline, a.features.join(' '), CATS[a.cat], a.kids ? 'děti pro deti' : '', a.repo, a.owner].join(' '));
     return [a, q.every(w => all.includes(w)) ? (n.startsWith(q[0]) ? 2 : n.includes(q[0]) ? 1 : 0) : -1];
   }).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   return l.length ? `<div class="lst">${l.map(a => li(a)).join('')}</div>` : empty('find', 'Nic jsem nenašel', 'Zkuste jiné slovo.');
@@ -210,7 +223,7 @@ const label = j => ({ queued: 'Čeká ve frontě', verify: 'Kontroluji soubor', 
 function detail(a) {
   const id = `data-id="${esc(a.id)}"`, r = a.rating, L = a.latest;
   return `<div class="bar"><button class="ib" data-do="back" aria-label="Zpět">${ico('back')}</button><b></b><button class="ib" data-do="share" ${id} aria-label="Sdílet">${ico('share')}</button></div>
-  <div class="hd">${icon(a)}<div><h1>${esc(a.name)}</h1><span class="lk">Marek Chromý</span><div class="sub">${esc(a.kids ? 'Pro děti' : CATS[a.cat] || 'Aplikace')}${a.isNew ? ' · <span class="new">Nové</span>' : ''}</div></div></div>
+  <div class="hd">${icon(a)}<div><h1>${esc(a.name)}</h1><button class="lk" data-do="url" data-id="https://github.com/${esc(a.owner)}">${a.owner === MAIN ? 'Marek Chromý' : esc(a.owner)}</button><div class="sub">${esc(a.kids ? 'Pro děti' : CATS[a.cat] || 'Aplikace')}${a.isNew ? ' · <span class="new">Nové</span>' : ''}</div></div></div>
   <div class="stats"><div><b>${r ? num(r.avg) + ico('star') : '–'}</b>${r ? plural(r.count, 'hodnocení', 'hodnocení', 'hodnocení') : 'Bez hodnocení'}</div><div><b>${a.dl}</b>stažení</div><div><b>${esc(L.ver)}</b>${ago(L.date)}</div><div><b>${size(L.size) || '–'}</b>velikost</div></div>
   <div data-act="${esc(a.id)}">${actions(a)}</div>
   <div class="row shots" data-keep="shots">${a.shots.length ? a.shots.map((s, i) => `<button data-do="shot" ${id} data-i="${i}" aria-label="${esc(s.caption || 'Obrázek')}"><img src="${esc(s.src)}" alt="${esc(s.caption)}" loading="lazy"></button>`).join('')
@@ -221,21 +234,31 @@ function detail(a) {
   <div class="box"><b>${a.mine ? 'Vaše hodnocení' : 'Jak se vám líbí?'}</b><div class="pick">${[1, 2, 3, 4, 5].map(n => `<button class="${a.mine && n <= a.mine.stars ? 'on' : ''}" data-do="rate" ${id} data-i="${n}" aria-label="${plural(n, 'hvězdička', 'hvězdičky', 'hvězdiček')}">${ico('star')}</button>`).join('')}</div>${a.mine && a.mine.text ? `<p class="sub" style="white-space:normal">${esc(a.mine.text)}</p>` : ''}</div>
   ${r ? r.reviews.map(v => `<div class="rev"><div class="w"><span class="av" style="background:hsl(${hue(v.who)} 45% 42%)">${esc(v.who[0].toUpperCase())}</span><div><b>${esc(v.who)}</b><div class="meta">${stars(v.stars)} ${day(v.date)}</div></div></div>${v.text ? `<div class="tx" style="padding:6px 0 0">${esc(v.text)}</div>` : ''}</div>`).join('') : ''}
   <h2>Podrobnosti</h2><div class="tb"><span>Verze</span><span>${esc(L.ver)}</span>${a.have ? `<span>V telefonu</span><span>${esc(a.have)}</span>` : ''}<span>Vydáno</span><span>${day(L.date)}</span>${L.file ? `<span>Soubor</span><span>${esc(L.file)}</span>` : ''}${a.pkg ? `<span>Balíček</span><span>${esc(a.pkg)}</span>` : ''}</div>
-  <div class="act" style="padding-top:16px">${a.manual ? `<button class="btn sec big" data-do="url" data-id="${esc(a.manual)}">Návod</button>` : ''}<button class="btn sec big" data-do="url" data-id="https://github.com/krovak1/${esc(a.repo)}">GitHub</button></div>
+  <div class="act" style="padding-top:16px">${a.manual ? `<button class="btn sec big" data-do="url" data-id="${esc(a.manual)}">Návod</button>` : ''}<button class="btn sec big" data-do="url" data-id="https://github.com/${esc(a.owner)}/${esc(a.repo)}">GitHub</button></div>
   ${a.history.length > 1 ? `<h2>Starší verze</h2>${a.history.slice(1, 9).map(h => `<button class="ver" data-do="url" data-id="${esc(h.page)}"><span>${esc(h.ver)}${h.pre ? ' <span class="sub">zkušební</span>' : ''}</span><span class="sub">${day(h.date)}</span></button>`).join('')}` : ''}`;
+}
+/** GitHub účty, ze kterých obchod bere aplikace. */
+function sources() {
+  const n = (o, r) => S.apps.filter(a => !a.self && a.owner === o && (!r || a.repo === r)).length;
+  const row = (o, name, sub, end, bad) => `<div class="opt"><span class="ic av2" style="background:hsl(${hue(o)} 45% 42%)">${esc(o[0].toUpperCase())}<img src="https://github.com/${esc(o)}.png?size=96" alt=""></span><span class="t"><b>${esc(name)}</b><span class="sub" style="white-space:normal${bad ? ';color:var(--bad)' : ''}">${esc(sub)}</span></span>${end}</div>`;
+  const on = mainOn(), cnt = k => plural(k, 'aplikace', 'aplikace', 'aplikací');
+  return row(MAIN, MAIN, on ? 'Marek Chromý, ' + cnt(n(MAIN)) : 'Vypnuto, hlídá se jen AppForge', `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="Aplikace od ${MAIN}" data-do="toggle" data-id="main" data-i="${on ? 0 : 1}"></button>`)
+    + S.sources.map(s => { const k = s.owner + (s.repo ? '/' + s.repo : ''), c = n(s.owner, s.repo); return row(s.owner, k, s.err || (c ? cnt(c) : S.busy || !s.checked ? 'Hledám aplikace…' : 'Zatím žádné vydání s APK'), `<button class="ib" data-do="unsource" data-id="${esc(k)}" aria-label="Odebrat ${esc(k)}">${ico('x')}</button>`, s.err); }).join('')
+    + `<div class="act" style="padding-top:8px"><button class="btn sec big" data-do="add">${ico('plus').replace('<svg', '<svg width="19"')}Přidat GitHub</button></div>`;
 }
 function settings() {
   const on = (k, d) => (k in S.set ? S.set[k] : d ? '1' : '0') === '1', me = S.apps.find(a => a.self), th = S.set.theme || 'dark', h = S.set.hours || '6';
   const sw = (k, d, t, s) => `<button class="opt" role="switch" aria-checked="${on(k, d)}" data-do="toggle" data-id="${k}" data-i="${on(k, d) ? 0 : 1}"><span class="t"><b>${t}</b><span class="sub" style="white-space:normal">${s}</span></span><span class="sw ${on(k, d) ? 'on' : ''}"></span></button>`;
   return `<div class="bar"><button class="ib" data-do="back" aria-label="Zpět">${ico('back')}</button><b>Nastavení</b></div>
+  <h2>Zdroje</h2>${sources()}
   <h2>Vzhled</h2><div class="ths" data-keep="ths">${[['system', ['Podle telefonu', 1, '#0D1014', , , , , , , , '#14B8A6', '#0EA5E9']], ...Object.entries(TH)].map(([k, t]) => `<button class="th ${k === th ? 'on' : ''}" data-do="theme" data-id="${k}"><i style="background:${k === 'system' ? 'linear-gradient(110deg,#0D1014 50%,#F3F5F8 50%)' : t[2]};--g:linear-gradient(90deg,${t[10]},${t[11]})"></i>${t[0]}</button>`).join('')}</div>
   <h2>Kontrola na pozadí</h2>${chips({ 1: 'Každou hodinu', 6: 'Po 6 hodinách', 24: 'Jednou denně', 0: 'Vypnuto' }, h, 'hours')}
   ${sw('notifyUpdates', 1, 'Oznámit aktualizace', 'Když vyjde nová verze aplikace, kterou máte.')}
-  ${sw('notifyNew', 1, 'Oznámit nové aplikace', 'Když se na GitHubu objeví úplně nová aplikace s APK.')}
+  ${sw('notifyNew', 1, 'Oznámit nové aplikace', 'Když se ve zdrojích objeví úplně nová aplikace s APK.')}
   ${S.sdk >= 31 ? sw('auto', 0, 'Aktualizovat samo přes Wi-Fi', 'Bez ptaní, jen aplikace nainstalované z tohoto obchodu.') : ''}
   ${sw('beta', 0, 'Zkušební verze', 'Nabízet i vydání označená jako beta nebo RC.')}
   <h2>Obchod</h2>${me ? li(me, `Verze ${S.ver}${me.status === UPDATE ? ' → ' + me.latest.ver : ''}`) + errBox(me) : `<div class="tx">AppForge ${esc(S.ver)}</div>`}
-  <div class="tx" style="padding-top:8px;font-size:13px">${plural(S.apps.filter(a => !a.self).length, 'aplikace', 'aplikace', 'aplikací')} z GitHubu krovak1, poslední kontrola ${when(S.last)}.</div>`;
+  <div class="tx" style="padding-top:8px;font-size:13px">${plural(S.apps.filter(a => !a.self).length, 'aplikace', 'aplikace', 'aplikací')} ve zdrojích, poslední kontrola ${when(S.last)}.</div>`;
 }
 
 // ---------- kreslení ----------
@@ -329,6 +352,10 @@ function install(ids) {
   }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && waiting && !sheet) { const w = waiting; waiting = null; if (A.install(JSON.stringify(w)) === 'perm') toast('Instalace zatím nejsou povolené.'); } });
+function addSheet() {
+  openSheet('<h3>Přidat GitHub</h3><p>Obchod najde všechny aplikace, které mají ve vydání (Release) soubor APK.</p><input id="src" type="url" placeholder="jméno účtu nebo odkaz" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done"><div id="srcerr"></div><p style="font-size:12.5px">Cizí aplikace nikdo nekontroluje. Přidávejte jen autory, kterým věříte.</p><div class="act"><button class="btn big sec" data-do="close">Zrušit</button><button class="btn big grad" data-do="addsrc">Přidat</button></div>');
+  $('#src').focus();
+}
 let draft = 0;
 function rateSheet(a, n) {
   draft = n;
@@ -341,9 +368,12 @@ const DO = {
   refresh: () => { if (!S.busy) { A.refresh(); toast('Procházím GitHub…'); } },
   install: i => install([i]), allup: () => install(ups().sort((a, b) => a.self - b.self).map(a => a.id)),
   cancel: i => A.cancel(i), open: i => A.open(get(i).pkg), uninstall: i => A.uninstall(get(i).pkg),
-  perm: () => { closeSheet(); A.permission(); }, url: u => A.url(u), share: i => { const a = get(i); A.share(`${a.name}: ${a.tagline}\nhttps://github.com/krovak1/${a.repo}/releases`); },
+  perm: () => { closeSheet(); A.permission(); }, url: u => A.url(u), share: i => { const a = get(i); A.share(`${a.name}: ${a.tagline}\nhttps://github.com/${a.owner}/${a.repo}/releases`); },
   shot: (i, n) => { stack.push({ shots: get(i).shots, i: n }); draw(); },
-  all: i => { if (i === 'games') pick(2); else { cat = i === 'media' ? 'media' : ''; sort = 'new'; pick(1); } },
+  add: addSheet, unsource: i => { A.removeSource(i); toast('Zdroj je pryč, nainstalované aplikace zůstaly.'); },
+  addsrc: () => { const e = A.addSource($('#src').value); if (e) $('#srcerr').textContent = e; else { closeSheet(); toast('Hledám aplikace…'); } },
+  from: i => { from = (i || '').trim(); draw(); },
+  all: i => { if (i.startsWith('src:')) { from = i.slice(4); cat = ''; pick(shown().some(a => a.owner === from && a.cat !== 'games') ? 1 : 2); } else if (i === 'games') pick(2); else { cat = i === 'media' ? 'media' : ''; sort = 'new'; pick(1); } },
   cat: i => { cat = i; draw(); }, sort: i => { sort = i; draw(); }, hours: i => A.set('hours', i), theme: i => A.set('theme', i), toggle: (i, n) => A.set(i, String(n)),
   rate: (i, n) => rateSheet(get(i), n),
   save: i => { A.rate(i, draft, $('#sheet textarea').value.trim()); closeSheet(); toast('Uloženo'); },
@@ -358,7 +388,7 @@ document.addEventListener('click', e => {
   if (b.tagName === 'BUTTON') A.tick();
   DO[b.dataset.do](b.dataset.id, +b.dataset.i);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') e.target.blur(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; if (e.target.id === 'q') e.target.blur(); if (e.target.id === 'src') DO.addsrc(); });
 
 refresh();
 A.ready();

@@ -18,7 +18,7 @@ final class Core {
     static final String OWNER = "krovak1", SELF = "android-obchod";
     private static final Pattern NUM = Pattern.compile("\\d+(?:\\.\\d+)*");
     private static final Pattern PRE = Pattern.compile("(?i)(?:^|[-_. \\d])(alpha|beta|rc|dev|rtm|pre|preview|test|nahled)[-_. ]?(\\d*)");
-    private static final Pattern MARK = Pattern.compile("appforge:([A-Za-z0-9._-]+):([1-5])");
+    private static final Pattern MARK = Pattern.compile("appforge:([A-Za-z0-9._/-]+):([1-5])");
 
     private Core() {}
 
@@ -176,6 +176,29 @@ final class Core {
         return out;
     }
 
+    /** Zadaný GitHub: jméno, @jméno, jméno/repozitář nebo odkaz. Vrátí {účet, repozitář nebo ""}, jinak null. */
+    static String[] source(String s) {
+        String t = s == null ? "" : s.trim().replaceFirst("(?i)^(https?://)?(www\\.)?github\\.com/", "").replaceFirst("^@", "").replaceFirst("[?#].*$", "").replaceFirst("/+$", "");
+        String[] p = t.split("/");
+        if (!p[0].matches("(?i)[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}")) return null;
+        if (p.length == 1) return new String[]{p[0], ""};
+        String r = p[1].replaceFirst("\\.git$", "");
+        return r.matches("[A-Za-z0-9._-]{1,100}") && !r.matches("\\.+") ? new String[]{p[0], r} : null;
+    }
+
+    /** Klíč aplikace v obchodě. Aplikace krovak1 mají jen jméno repozitáře, cizí i účet, aby se nepletly. */
+    static String key(String owner, String repo) { return owner.equalsIgnoreCase(OWNER) ? repo : owner + "/" + repo; }
+    static String ownerOf(String key) { int i = key.indexOf('/'); return i < 0 ? OWNER : key.substring(0, i); }
+    static String repoOf(String key) { return key.substring(key.indexOf('/') + 1); }
+
+    /** Repozitáře ze stránky účtu, když je limit API vyčerpaný. */
+    static List<String> webRepos(String html, String owner) {
+        List<String> out = new ArrayList<>();
+        Matcher m = Pattern.compile("(?i)href=\"/" + Pattern.quote(owner) + "/([A-Za-z0-9._-]+)\"[^>]*itemprop=\"name codeRepository\"").matcher(html);
+        while (m.find()) if (!out.contains(m.group(1))) out.add(m.group(1));
+        return out;
+    }
+
     /** Popis úplně nové aplikace z jejího README: název, první odstavec, body a obrázky. */
     static JSONObject readme(String md, String rawBase) throws JSONException {
         JSONObject o = new JSONObject();
@@ -191,8 +214,9 @@ final class Core {
             while (im.find()) {
                 img = true;
                 String u = im.group(2) != null ? im.group(2) : im.group(3);
-                if (u.contains("shields.io") || u.contains("/badge") || u.startsWith("data:")) continue;
+                if (u.matches("(?i).*(shields\\.io|badge|get-it-on|weblate|opencollective|\\.svg).*") || u.startsWith("data:")) continue;
                 if (!u.startsWith("http")) u = rawBase + u.replaceFirst("^\\.?/", "");
+                if (u.startsWith("https://github.com/")) u = u.replaceFirst("/blob/", "/raw/");
                 if (u.startsWith("https://") && shots.length() < 8) shots.put(new JSONObject().put("src", u).put("caption", im.group(1) == null ? "" : im.group(1)));
             }
             if (img) continue;

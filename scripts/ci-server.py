@@ -43,6 +43,11 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/users/krovak1/repos":
             n = ["alchymie", "jen-pro-pc"] + (["uplne-nova"] if faze >= 2 else [])
             return self.out(200, [{"name": x, "description": None, "pushed_at": f"2026-12-2{faze}T00:00:00Z", "fork": False} for x in n])
+        if p.lower() == "/api/users/jinyautor/repos":
+            return self.out(200, [{"name": "cizi-hra", "owner": {"login": "JinyAutor"}, "description": "Hra od jiného autora.", "topics": ["game"], "pushed_at": "2026-12-20T00:00:00Z", "fork": False}])
+        if p == "/api/repos/JinyAutor/cizi-hra/releases":
+            r = rel("cizi-hra", "v2.0", "2026-11-01T10:00:00Z", "Alchymie.apk"); a = r["assets"][0]; a["browser_download_url"] = a["browser_download_url"].replace("krovak1", "JinyAutor")
+            return self.out(200, [r])
         m = re.match(r"/api/repos/krovak1/([^/]+)/releases", p)
         if m: return self.out(200, rels(m[1]))
         if p == "/api/repos/krovak1/android-obchod/issues":
@@ -54,7 +59,7 @@ class H(BaseHTTPRequestHandler):
             return self.out(200, "<feed>" + "".join(f'<entry><updated>{r["published_at"]}</updated><link href="{r["html_url"]}"/><title>{r["name"]}</title><content type="html">x</content></entry>' for r in rels("alchymie")) + "</feed>", "text/xml")
         m = re.match(r"/web/krovak1/alchymie/releases/expanded_assets/(.+)", p)
         if m: return self.out(200, f'<a href="/krovak1/alchymie/releases/download/{m[1]}/{APKS[m[1]]}">', "text/html")
-        m = re.match(r"/web/krovak1/[^/]+/releases/download/[^/]+/([A-Za-z.-]+)$", p)
+        m = re.match(r"/web/(?:krovak1|JinyAutor)/[^/]+/releases/download/[^/]+/([A-Za-z.-]+)$", p)
         if m and os.path.exists(f"{D}/{m[1]}"): return self.out(200, open(f"{D}/{m[1]}", "rb").read(), "application/octet-stream")
         self.out(404, "nic")
 

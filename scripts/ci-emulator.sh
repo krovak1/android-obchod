@@ -59,6 +59,18 @@ start "--es go app/uplne-nova" 4; shot 06-nova; has 06-nova "Pokusník"; has 06-
 faze 3; tap "Zpět" 06-nova; sleep 2; ui 07; tap "Zkontrolovat GitHub" 07; sleep 9; start "--es go moje" 4; shot 07; has 07 "1.0.4 → 1.0.5"
 tap "Aktualizovat" 07; sleep 8; shot 08-podpis; has 08-podpis "jiným klíčem"; has 08-podpis "Odinstalovat starou verzi"
 
+# další GitHub účet: překlep, neexistující účet, přidání, instalace z něj, odebrání
+napis() { adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 30)); adb shell input text "$1"; sleep 1; ui src; tap "Přidat" src; sleep "${2:-2}"; }
+adb shell pm uninstall $HRA >/dev/null; faze 1; tap "Domů" 08-podpis; sleep 2; ui 10; tap "Nastavení" 10; sleep 2; shot 10-zdroje; has 10-zdroje "Zdroje"; tap "Přidat GitHub" 10-zdroje; sleep 3
+napis "a--b"; shot 11-preklep; has 11-preklep "nevypadá jako GitHub"
+napis "neexistuje404" 9; ui 12; has 12 "Tenhle účet na GitHubu není"
+tap "Odebrat neexistuje404" 12; sleep 2; ui 12; text 12 | grep -q "Odebrat neexistuje404" && fail "Zdroj nejde odebrat" "$(text 12)"
+tap "Přidat GitHub" 12; sleep 3; napis "github.com/jinyautor" 10; shot 13-pridany; has 13-pridany "JinyAutor"; has 13-pridany "Odebrat JinyAutor"
+N=$(adb shell dumpsys notification --noredact); echo "$N" | grep -q "Nová aplikace: cizi-hra" && fail "Přidaný účet nemá hlásit staré aplikace jako nové" ""
+start "--es go app/JinyAutor/cizi-hra" 5; shot 14-cizi; has 14-cizi "Hra od jiného autora"; has 14-cizi "JinyAutor"
+tap "Nainstalovat" 14-cizi; potvrd || fail "Instalace z cizího účtu" "$(adb logcat -d -s AppForge | tail -8)"
+je || fail "Cizí hra se nenainstalovala" "$(adb logcat -d -s AppForge | tail -8)"; sleep 4; shot 15-cizi; has 15-cizi "Odinstalovat"; crash "cizí účet"
+
 # čistý obchod při vyčerpaném limitu API: čte webové stránky vydání
 faze 4; adb shell pm clear $PKG >/dev/null; [ "$API" -ge 33 ] && adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 start "" 16; shot 09-limit; has 09-limit "Alchymie"; crash "limit"

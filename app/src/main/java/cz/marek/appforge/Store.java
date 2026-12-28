@@ -39,6 +39,7 @@ final class Store {
     private static Map<String, JSONObject> site = new HashMap<>(), ratings = new HashMap<>();
     private static JSONObject extra = new JSONObject();
     private static final AtomicBoolean busy = new AtomicBoolean();
+    private static volatile boolean again;
     static volatile String error = "";
     static volatile Runnable listener;
     private static final Map<String, String> sums = new HashMap<>();
@@ -50,6 +51,7 @@ final class Store {
         ctx = c.getApplicationContext();
         try { db = new JSONObject(read(new FileInputStream(file()))); } catch (Exception e) { db = new JSONObject(); }
         for (String k : new String[]{"repos", "installs", "mine", "set", "pkgs"}) if (db.optJSONObject(k) == null) put(db, k, new JSONObject());
+        if (db.optJSONArray("sources") == null) put(db, "sources", new JSONArray());
         parse();
     }
 
@@ -102,21 +104,84 @@ final class Store {
         changed();
     }
 
+    // ---------- zdroje: další GitHub účty ----------
+    private static List<JSONObject> sources() {
+        List<JSONObject> l = new ArrayList<>();
+        JSONArray a = db.optJSONArray("sources");
+        for (int i = 0; i < a.length(); i++) l.add(a.optJSONObject(i));
+        return l;
+    }
+
+    private static String skey(JSONObject s) { return s.optString("owner") + (s.optString("repo").isEmpty() ? "" : "/" + s.optString("repo")); }
+
+    static String addSource(String text) {
+        String[] p = Core.source(text);
+        if (p == null) return "Tohle nevypadá jako GitHub. Zadejte jméno účtu nebo odkaz.";
+        if (p[0].equalsIgnoreCase(Core.OWNER)) return "Aplikace od " + Core.OWNER + " už v obchodě jsou.";
+        synchronized (Store.class) {
+            JSONArray keep = new JSONArray();
+            for (JSONObject s : sources()) {
+                boolean same = s.optString("owner").equalsIgnoreCase(p[0]);
+                if (same && (s.optString("repo").isEmpty() || s.optString("repo").equalsIgnoreCase(p[1]))) return "Tenhle zdroj už máte přidaný.";
+                if (!same || !p[1].isEmpty()) keep.put(s);      // celý účet nahradí jeho jednotlivé repozitáře
+            }
+            if (keep.length() >= 20) return "Zdrojů může být nejvýš dvacet.";
+            JSONObject n = new JSONObject();
+            put(n, "owner", p[0]); put(n, "repo", p[1]);
+            keep.put(n);
+            put(db, "sources", keep);
+            save();
+        }
+        again();
+        return "";
+    }
+
+    static void removeSource(String key) {
+        synchronized (Store.class) {
+            JSONArray keep = new JSONArray();
+            for (JSONObject s : sources()) if (!skey(s).equalsIgnoreCase(key)) keep.put(s);
+            put(db, "sources", keep);
+            JSONObject repos = db.optJSONObject("repos");
+            for (String k : keys(repos)) if (!covered(k)) repos.remove(k);
+            save();
+        }
+        changed();
+    }
+
+    /** Patří repozitář k některému zdroji? */
+    private static boolean covered(String key) {
+        if (key.indexOf('/') < 0) return true;
+        for (JSONObject s : sources()) if (s.optString("owner").equalsIgnoreCase(Core.ownerOf(key)) && (s.optString("repo").isEmpty() || s.optString("repo").equalsIgnoreCase(Core.repoOf(key)))) return true;
+        return false;
+    }
+
+    private static List<String> keys(JSONObject o) {
+        List<String> l = new ArrayList<>();
+        for (Iterator<String> i = o.keys(); i.hasNext(); ) l.add(i.next());
+        return l;
+    }
+
     // ---------- obnova ----------
+    /** Změnily se zdroje: obnovit, i když už jedna obnova běží. */
+    static void again() { again = true; refreshAsync(false); }
+
     static void refreshAsync(boolean force) { new Thread(() -> refresh(force), "obnova").start(); }
 
     /** Projde všechny repozitáře autora. Vrátí false, když už obnova běží. */
     static boolean refresh(boolean force) {
         if (!busy.compareAndSet(false, true)) return false;
         changed();
-        try { work(force); } catch (Exception e) { Log.w(TAG, "obnova", e); error = "Obnova se nepovedla: " + e.getMessage(); }
-        finally { busy.set(false); changed(); }
+        try {
+            do {
+                again = false;
+                try { work(force); } catch (Exception e) { Log.w(TAG, "obnova", e); error = "Obnova se nepovedla: " + e.getMessage(); }
+            } while (again);        // během obnovy přibyl zdroj
+        } finally { busy.set(false); changed(); }
         return true;
     }
 
     private static void work(boolean force) throws Exception {
         long now = System.currentTimeMillis();
-        boolean net = false, all = true;
         String me = Core.OWNER + "/" + Core.SELF;
         ExecutorService side = Executors.newFixedThreadPool(2);
         side.execute(() -> keep("site", Net.site + "data/apps.js", "window.APPS"));
@@ -126,50 +191,61 @@ final class Store {
         parse();
         changed();
 
-        // seznam repozitářů: tady se objeví i úplně nová aplikace
-        Map<String, JSONObject> list = new HashMap<>();
-        IOException why = null;
-        try {
-            if (Net.limited()) throw new IOException("limit");
-            for (int p = 1; p <= 5; p++) {
-                JSONArray a = new JSONArray(Net.text(Net.api + "/users/" + Core.OWNER + "/repos?per_page=100&sort=pushed&page=" + p));
-                for (int i = 0; i < a.length(); i++) {
-                    JSONObject r = a.getJSONObject(i);
-                    if (!r.optBoolean("fork") && !r.optBoolean("disabled") && !r.optBoolean("private")) list.put(r.getString("name"), r);
-                }
-                if (a.length() < 100) break;
-            }
-            net = true;
-        } catch (IOException e) { why = e; all = false; }
-        final boolean listed = net;
-        Set<String> names = new LinkedHashSet<>(site.keySet());
-        if (listed) { names.retainAll(list.keySet()); names.addAll(list.keySet()); }
-        else synchronized (Store.class) {
-            for (Iterator<String> i = extra.optJSONObject("aplikace").keys(); i.hasNext(); ) names.add(i.next());
-            for (Iterator<String> i = db.optJSONObject("repos").keys(); i.hasNext(); ) names.add(i.next());
-        }
-        if (listed) synchronized (Store.class) {       // smazané a schované repozitáře zmizí i z obchodu
-            JSONObject repos = db.optJSONObject("repos");
-            List<String> gone = new ArrayList<>();
-            for (Iterator<String> i = repos.keys(); i.hasNext(); ) { String n = i.next(); if (!list.containsKey(n)) gone.add(n); }
-            for (String n : gone) repos.remove(n);
-        }
-
         ExecutorService pool = Executors.newFixedThreadPool(4);
-        AtomicBoolean ok = new AtomicBoolean(true), any = new AtomicBoolean(net);
-        boolean baseline = db.optBoolean("baseline");
-        for (String n : names) {
-            JSONObject r = list.get(n), old;
-            synchronized (Store.class) { old = db.optJSONObject("repos").optJSONObject(n); }
-            String pushed = Core.str(r, "pushed_at");
-            if (!Core.due(old, pushed, ms(pushed), now, force)) continue;
-            pool.execute(() -> {
-                try { one(n, r, old, pushed, baseline); any.set(true); changed(); }
-                catch (Exception e) { Log.w(TAG, "vydání " + n + ": " + e); ok.set(false); }
-            });
+        AtomicBoolean ok = new AtomicBoolean(true), any = new AtomicBoolean(false);
+        // krovak1 první, ať na něj zbude limit API; vypnutý zdroj hlídá jen samotný obchod
+        IOException why = null;
+        boolean main = on("main", true), listed = false;
+        if (main) {
+            Map<String, JSONObject> list = null;
+            try { list = list(Core.OWNER, ""); listed = true; any.set(true); } catch (IOException e) { why = e; }
+            Set<String> names = new LinkedHashSet<>(site.keySet());
+            if (list != null) { names.retainAll(list.keySet()); names.addAll(list.keySet()); prune(Core.OWNER, list.keySet()); }
+            else synchronized (Store.class) {
+                names.addAll(keys(extra.optJSONObject("aplikace")));
+                for (String k : keys(db.optJSONObject("repos"))) if (k.indexOf('/') < 0) names.add(k);
+            }
+            submit(pool, Core.OWNER, names, list, db.optBoolean("baseline"), force, now, ok, any);
+        } else submit(pool, Core.OWNER, java.util.Collections.singleton(Core.SELF), null, true, force, now, ok, any);
+
+        List<JSONObject> others;
+        synchronized (Store.class) { others = sources(); }
+        List<JSONObject> done = new ArrayList<>();
+        for (JSONObject src : others) {
+            String owner = src.optString("owner"), only = src.optString("repo"), err = "";
+            Map<String, JSONObject> list = null;
+            Set<String> names = new LinkedHashSet<>();
+            try {
+                list = list(owner, only);
+                any.set(true);
+                // GitHub vrací jména ve správné velikosti písmen, i když je člověk napsal jinak
+                for (JSONObject x : list.values()) if (x.optJSONObject("owner") != null) { owner = x.optJSONObject("owner").optString("login", owner); break; }
+                if (!only.isEmpty() && !list.isEmpty()) only = list.keySet().iterator().next();
+                names.addAll(list.keySet());
+                if (only.isEmpty()) prune(owner, list.keySet());
+            } catch (Net.Status e) {
+                if (e.code == 404) err = only.isEmpty() ? "Tenhle účet na GitHubu není." : "Tenhle repozitář na GitHubu není.";
+                else if (e.code != 403 && e.code != 429) err = "GitHub teď neodpovídá.";
+            } catch (IOException e) { if (why == null) why = e; }
+            if (list == null && err.isEmpty()) try {        // vyčerpaný limit API nebo výpadek
+                if (!only.isEmpty()) names.add(only);
+                else {
+                    synchronized (Store.class) { for (String k : keys(db.optJSONObject("repos"))) if (k.indexOf('/') > 0 && Core.ownerOf(k).equalsIgnoreCase(owner)) names.add(Core.repoOf(k)); }
+                    if (Net.limited()) names.addAll(Core.webRepos(Net.text(Net.web + "/" + owner + "?tab=repositories&type=source"), owner));
+                }
+            } catch (Net.Status e) { if (e.code == 404) err = "Tenhle účet na GitHubu není."; }
+            catch (IOException e) { if (names.isEmpty()) err = "Nepovedlo se načíst, zkusím to příště."; }
+            synchronized (Store.class) {
+                put(src, "owner", owner); put(src, "repo", only); put(src, "err", err);
+                if (!covered(owner + "/" + (only.isEmpty() ? "x" : only))) continue;       // mezitím odebraný
+            }
+            submit(pool, owner, names, list, src.optBoolean("baseline"), force, now, ok, any);
+            if (list != null) done.add(src);
         }
+        changed();
         pool.shutdown();
         if (!pool.awaitTermination(4, TimeUnit.MINUTES)) { pool.shutdownNow(); ok.set(false); }
+        synchronized (Store.class) { for (JSONObject src : others) { put(src, "checked", true); if (ok.get() && done.contains(src)) put(src, "baseline", true); } }
 
         if (!Net.limited()) try {
             StringBuilder s = new StringBuilder();
@@ -191,10 +267,54 @@ final class Store {
 
         synchronized (Store.class) {
             if (any.get()) db.put("last", System.currentTimeMillis());
-            if (listed && ok.get() && all) db.put("baseline", true);
+            if (listed && ok.get()) db.put("baseline", true);
         }
-        error = any.get() ? "" : why instanceof Net.Status ? "GitHub teď neodpovídá, zkuste to za chvíli." : "Bez připojení k internetu. Ukazuji poslední uložený stav.";
+        error = any.get() || Net.limited() || !main && others.isEmpty() ? "" : why instanceof Net.Status ? "GitHub teď neodpovídá, zkuste to za chvíli." : "Bez připojení k internetu. Ukazuji poslední uložený stav.";
         save();
+    }
+
+    /** Kolik naposledy měněných repozitářů cizího účtu se prochází, ať velký účet nevyčerpá limit. */
+    private static final int MAX = 60;
+
+    /** Veřejné repozitáře účtu, nebo jeden zadaný. */
+    private static Map<String, JSONObject> list(String owner, String only) throws IOException, JSONException {
+        if (Net.limited()) throw new IOException("limit");
+        Map<String, JSONObject> l = new java.util.LinkedHashMap<>();
+        if (!only.isEmpty()) {
+            JSONObject r = new JSONObject(Net.text(Net.api + "/repos/" + owner + "/" + only));
+            l.put(r.getString("name"), r);
+            return l;
+        }
+        boolean me = owner.equals(Core.OWNER);
+        for (int p = 1; p <= (me ? 5 : 1); p++) {
+            JSONArray a = new JSONArray(Net.text(Net.api + "/users/" + owner + "/repos?per_page=100&sort=pushed&page=" + p));
+            for (int i = 0; i < a.length() && (me || l.size() < MAX); i++) {
+                JSONObject r = a.getJSONObject(i);
+                if (!r.optBoolean("fork") && !r.optBoolean("disabled") && !r.optBoolean("private")) l.put(r.getString("name"), r);
+            }
+            if (a.length() < 100) break;
+        }
+        return l;
+    }
+
+    /** Smazané a schované repozitáře zmizí i z obchodu. */
+    private static synchronized void prune(String owner, Set<String> have) {
+        JSONObject repos = db.optJSONObject("repos");
+        for (String k : keys(repos)) if (Core.ownerOf(k).equalsIgnoreCase(owner) && !have.contains(Core.repoOf(k))) repos.remove(k);
+    }
+
+    private static void submit(ExecutorService pool, String owner, Set<String> names, Map<String, JSONObject> list, boolean baseline, boolean force, long now, AtomicBoolean ok, AtomicBoolean any) {
+        for (String n : names) {
+            String key = Core.key(owner, n);
+            JSONObject r = list == null ? null : list.get(n), old;
+            synchronized (Store.class) { old = db.optJSONObject("repos").optJSONObject(key); }
+            String pushed = Core.str(r, "pushed_at");
+            if (!Core.due(old, pushed, ms(pushed), now, force)) continue;
+            pool.execute(() -> {
+                try { one(owner, n, r, old, pushed, baseline); any.set(true); changed(); }
+                catch (Exception e) { Log.w(TAG, "vydání " + key + ": " + e); ok.set(false); }
+            });
+        }
     }
 
     private static void keep(String key, String url, String must) {
@@ -207,8 +327,9 @@ final class Store {
     private static long ms(String iso) { try { return Instant.parse(iso).toEpochMilli(); } catch (Exception e) { return 0; } }
 
     /** Vydání jednoho repozitáře: API, při vyčerpaném limitu webové stránky. */
-    private static void one(String n, JSONObject r, JSONObject old, String pushed, boolean baseline) throws Exception {
-        String rp = Core.OWNER + "/" + n;
+    private static void one(String owner, String n, JSONObject r, JSONObject old, String pushed, boolean baseline) throws Exception {
+        String rp = owner + "/" + n, key = Core.key(owner, n);
+        boolean me = key.equals(n);
         JSONArray rel = null;
         boolean part = false;       // z webu je známých jen pár posledních vydání
         if (!Net.limited()) try {
@@ -243,23 +364,32 @@ final class Store {
         JSONObject o = new JSONObject().put("pushed", pushed.isEmpty() && old != null ? old.optString("pushed") : pushed).put("at", now).put("rel", rel).put("part", part);
         o.put("desc", r != null ? Core.str(r, "description") : old == null ? "" : old.optString("desc"));
         o.put("git", r != null ? r.optInt("stargazers_count") : old == null ? 0 : old.optInt("git"));
+        JSONArray tp = r == null ? null : r.optJSONArray("topics");
+        o.put("cat", tp != null ? tp.toString().matches(".*\"(android-)?(game|games|hra|hry)\".*") ? "games" : "" : old == null ? "" : old.optString("cat"));
         boolean had = old != null && old.optJSONArray("rel") != null && old.optJSONArray("rel").length() > 0;
         o.put("first", had ? old.optLong("first") : rel.length() > 0 && baseline ? now : 0);
         JSONObject meta = old == null ? null : old.optJSONObject("meta");
-        if (rel.length() > 0 && !site.containsKey(n) && (meta == null || !pushed.equals(old.optString("pushed")))) meta = meta(n, rp);
+        if (rel.length() > 0 && !(me && site.containsKey(n)) && (meta == null || !pushed.equals(old.optString("pushed")))) meta = meta(rp);
         if (meta != null) o.put("meta", meta);
-        synchronized (Store.class) { db.getJSONObject("repos").put(n, o); }
-        Log.i(TAG, "repozitář " + n + ": " + rel.length() + " vydání s APK");
+        synchronized (Store.class) { if (covered(key)) db.getJSONObject("repos").put(key, o); }
+        Log.i(TAG, "repozitář " + key + ": " + rel.length() + " vydání s APK");
     }
 
     /** Aplikace, která na webu ještě není: název, popis, obrázky a ikona rovnou z repozitáře. */
-    private static JSONObject meta(String n, String rp) throws JSONException {
+    private static JSONObject meta(String rp) throws JSONException {
         String base = Net.raw + "/" + rp + "/HEAD/";
         JSONObject m = new JSONObject();
         try { m = Core.readme(Net.text(base + "README.md"), base); } catch (IOException ignored) { }
-        String[] icons = {"fastlane/metadata/android/cs-CZ/images/icon.png", "fastlane/metadata/android/en-US/images/icon.png", "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+        String[] icons = {"fastlane/metadata/android/cs-CZ/images/icon.png", "fastlane/metadata/android/en-US/images/icon.png", "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
                 "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "icon.png", "ikona.png", "assets/icon.png", "assets/ikona.png", "docs/icon.png", "docs/ikona.png", "icon.svg", "docs/icon.svg"};
         for (String i : icons) if (Net.exists(base + i)) { m.put("icon", base + i); break; }
+        // snímky pro F-Droid a Google Play mívají stálé jméno, jsou lepší než obrázky z README
+        for (String dir : new String[]{"cs-CZ", "cs", "en-US"}) for (String ext : new String[]{"png", "jpg"}) for (String z : new String[]{"", "0"}) {
+            String p = base + "fastlane/metadata/android/" + dir + "/images/phoneScreenshots/" + z;
+            JSONArray sh = new JSONArray();
+            for (int i = 1; i <= 8 && Net.exists(p + i + "." + ext); i++) sh.put(new JSONObject().put("src", p + i + "." + ext).put("caption", ""));
+            if (sh.length() > 0) return m.put("shots", sh);
+        }
         return m;
     }
 
@@ -287,23 +417,23 @@ final class Store {
         return l == null ? "" : l;
     }
 
-    private static JSONObject ex(String repo) { JSONObject a = extra.optJSONObject("aplikace"); return a == null ? null : a.optJSONObject(repo); }
+    private static JSONObject ex(String repo) { if (repo.indexOf('/') > 0) return null; JSONObject a = extra.optJSONObject("aplikace"); return a == null ? null : a.optJSONObject(repo); }
 
     static synchronized void learned(String repo, String p) { put(db.optJSONObject("pkgs"), repo, p); save(); }
 
     /** Obchod zná přesnou značku vydání, i když aplikace uvnitř hlásí jiné číslo verze. */
-    static synchronized void installed(String p, String tag) {
+    static synchronized void installed(String p, String tag, String key) {
         PackageInfo i = pkg(p);
         if (i == null) return;
         JSONObject o = new JSONObject();
-        put(o, "tag", tag); put(o, "time", i.lastUpdateTime);
+        put(o, "tag", tag); put(o, "time", i.lastUpdateTime); put(o, "key", key);
         put(db.optJSONObject("installs"), p, o);
         save();
     }
 
-    private static String known(PackageInfo i) {
+    private static String known(PackageInfo i, String key) {
         JSONObject o = db.optJSONObject("installs").optJSONObject(i.packageName);
-        return o != null && o.optLong("time") == i.lastUpdateTime ? o.optString("tag") : "";
+        return o != null && o.optLong("time") == i.lastUpdateTime && o.optString("key", key).equals(key) ? o.optString("tag") : "";
     }
 
     /** Je v telefonu přesně tenhle soubor? Otisk se počítá, jen když sedí velikost. */
@@ -336,16 +466,17 @@ final class Store {
             Map<String, String> labels = null;
             JSONObject repos = db.getJSONObject("repos");
             JSONArray hide = extra.optJSONArray("skryte");
-            boolean beta = on("beta", false);
+            boolean beta = on("beta", false), main = on("main", true);
             long now = System.currentTimeMillis();
             for (Iterator<String> it = repos.keys(); it.hasNext(); ) {
-                String n = it.next();
-                JSONObject r = repos.getJSONObject(n), s = site.get(n), x = ex(n), meta = r.optJSONObject("meta");
+                String n = it.next(), owner = Core.ownerOf(n), repo = Core.repoOf(n);
+                boolean me = n.equals(repo);
+                JSONObject r = repos.getJSONObject(n), s = me ? site.get(n) : null, x = ex(n), meta = r.optJSONObject("meta");
                 JSONArray rel = r.optJSONArray("rel");
                 JSONObject last = Core.latest(rel, beta);
-                if (last == null || hide != null && hide.toString().contains("\"" + n + "\"")) continue;
+                if (last == null || me && !main && !n.equals(Core.SELF) || me && hide != null && hide.toString().contains("\"" + n + "\"")) continue;
                 boolean self = n.equals(Core.SELF);
-                String name = self ? "AppForge" : s != null ? s.optString("name") : meta != null && !meta.optString("name").isEmpty() ? meta.optString("name") : n;
+                String name = self ? "AppForge" : s != null ? s.optString("name") : meta != null && !meta.optString("name").isEmpty() ? meta.optString("name") : repo;
                 if (ex(n) == null && db.optJSONObject("pkgs").optString(n).isEmpty() && labels == null) {
                     labels = new HashMap<>();
                     PackageManager m = ctx.getPackageManager();
@@ -353,17 +484,17 @@ final class Store {
                 }
                 String id = s != null ? s.optString("id") : n, p = pkgOf(n, name, labels == null ? new HashMap<>() : labels);
                 PackageInfo i = pkg(p);
-                JSONObject o = new JSONObject().put("id", id).put("repo", n).put("name", name).put("self", self).put("pkg", p);
+                JSONObject o = new JSONObject().put("id", id).put("key", n).put("owner", owner).put("repo", repo).put("name", name).put("self", self).put("pkg", p);
                 String desc = r.optString("desc"), tl = s != null ? s.optString("tagline") : desc.isEmpty() && meta != null ? meta.optString("tagline") : desc;
-                o.put("tagline", self ? "Obchod s aplikacemi z GitHubu krovak1. Hlídá aktualizace a nové aplikace." : tl);
-                o.put("cat", s != null ? s.optString("category") : "").put("kids", x != null && x.optBoolean("deti")).put("onWeb", s != null);
+                o.put("tagline", self ? "Obchod s aplikacemi z GitHubu. Hlídá aktualizace a nové aplikace." : tl);
+                o.put("cat", s != null ? s.optString("category") : r.optString("cat")).put("kids", x != null && x.optBoolean("deti")).put("onWeb", s != null);
                 o.put("color", s != null ? s.optString("color") : "");
                 String ic = s != null ? s.optString("iconPath") : "";
                 o.put("icon", !ic.isEmpty() ? Net.site + ic : meta != null ? meta.optString("icon") : "");
                 JSONArray shots = new JSONArray();
                 if (x != null && x.optJSONArray("obrazky") != null) for (int k = 0; k < x.getJSONArray("obrazky").length(); k++) {
                     JSONArray q = x.getJSONArray("obrazky").getJSONArray(k);
-                    shots.put(new JSONObject().put("src", Net.raw + "/" + Core.OWNER + "/" + n + "/HEAD/" + q.getString(0)).put("caption", q.optString(1)));
+                    shots.put(new JSONObject().put("src", Net.raw + "/" + owner + "/" + repo + "/HEAD/" + q.getString(0)).put("caption", q.optString(1)));
                 }
                 JSONArray from = s != null ? s.optJSONArray("shots") : meta != null ? meta.optJSONArray("shots") : null;
                 for (int k = 0; from != null && k < from.length(); k++) {
@@ -374,7 +505,7 @@ final class Store {
                 JSONArray f = s != null ? s.optJSONArray("features") : meta != null ? meta.optJSONArray("features") : null;
                 o.put("features", f == null ? new JSONArray() : f);
                 o.put("manual", s != null && !s.optString("manual").isEmpty() ? Net.site + s.optString("manual") : "");
-                o.put("log", Net.raw + "/" + Core.OWNER + "/" + n + "/HEAD/" + (x != null && !x.optString("zmeny").isEmpty() ? x.optString("zmeny") : "CHANGELOG.md"));
+                o.put("log", Net.raw + "/" + owner + "/" + repo + "/HEAD/" + (x != null && !x.optString("zmeny").isEmpty() ? x.optString("zmeny") : "CHANGELOG.md"));
                 int dl = 0;
                 JSONArray hist = new JSONArray();
                 for (int k = 0; k < rel.length(); k++) {
@@ -387,9 +518,9 @@ final class Store {
                 o.put("isNew", now - first < 14 * Core.DAY).put("first", first).put("found", r.optLong("first"));
                 int st = Core.NONE;
                 if (i != null) {
-                    String v = i.versionName == null ? "" : i.versionName, kn = known(i);
+                    String v = i.versionName == null ? "" : i.versionName, kn = known(i, n);
                     st = Core.status(v, kn, last.optString("tag"));
-                    if (st == Core.UPDATE && kn.isEmpty() && same(i, last)) { installed(p, last.optString("tag")); st = Core.OK; }
+                    if (st == Core.UPDATE && kn.isEmpty() && same(i, last)) { installed(p, last.optString("tag"), n); st = Core.OK; }
                     o.put("have", kn.isEmpty() ? v : Core.version(kn)).put("ours", installer(p).equals(ctx.getPackageName()));
                 }
                 o.put("status", st);
@@ -423,6 +554,7 @@ final class Store {
             put(o, "error", error);
             put(o, "last", db.optLong("last"));
             put(o, "set", db.optJSONObject("set"));
+            put(o, "sources", db.optJSONArray("sources"));
             put(o, "ver", BuildConfig.VERSION_NAME);
             put(o, "sdk", Build.VERSION.SDK_INT);
             put(o, "jobs", Jobs.view());

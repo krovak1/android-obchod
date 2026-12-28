@@ -115,5 +115,23 @@ public class CoreTest {
         assertFalse(Core.due(apk, "", 0, now, false));
     }
 
+    private static String src(String s) { String[] p = Core.source(s); return p == null ? null : p[0] + "|" + p[1]; }
+
+    @Test public void sources() throws Exception {
+        assertEquals("termux|", src("termux"));
+        assertEquals("termux|", src(" https://github.com/termux/ "));
+        assertEquals("a-b|", src("@a-b"));
+        assertEquals("termux|termux-app", src("github.com/termux/termux-app/releases?x=1#y"));
+        assertEquals("a|b.c", src("https://www.github.com/a/b.c.git"));
+        for (String s : new String[]{"", null, "a b", "-a", "a--b", "https://gitlab.com/a", "a/..", "../x", "a/b c"}) assertNull(s, src(s));
+        assertEquals("alchymie", Core.key("Krovak1", "alchymie"));
+        assertEquals("jiny/hra", Core.key("jiny", "hra"));
+        assertEquals("jiny", Core.ownerOf("jiny/hra"));
+        assertEquals("krovak1", Core.ownerOf("alchymie"));
+        assertEquals("hra", Core.repoOf("jiny/hra"));
+        assertEquals("[hra, b]", Core.webRepos("<a href=\"/Jiny/hra\" itemprop=\"name codeRepository\" ><a href=\"/jiny/b\"\n itemprop=\"name codeRepository\"><a href=\"/jiny/c/stargazers\">", "jiny").toString());
+        assertTrue(Core.ratings(new JSONArray().put(issue("a", "2026", "appforge:jiny/hra:3"))).containsKey("jiny/hra"));
+    }
+
     @Test public void names() throws Exception { assertEquals("casovaosa", Core.key("Časová osa")); }
 }
