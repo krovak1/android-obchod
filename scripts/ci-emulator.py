@@ -80,7 +80,11 @@ def start(extra="", cold=False):
 
 
 def napis(t, enter):
-    klepni("css=#src"); cekej("document.activeElement.id=='src'", js=True); time.sleep(.6)
+    klepni("css=#src"); cekej("document.activeElement.id=='src'", js=True)
+    for _ in range(20):                 # až je klávesnice vysunutá, tlačítka musí být pořád vidět nad ní
+        if "mInputShown=true" in shell("dumpsys input_method"): break
+        time.sleep(.3)
+    time.sleep(1)
     P.js("document.querySelector('#src').value=''"); shell(f"input text '{t}'"); cekej(f"document.querySelector('#src').value=={json.dumps(t)}", js=True)
     if enter: shell("input keyevent 66")
     else: klepni("Přidat")
@@ -144,7 +148,7 @@ def aktualizace():
 
 def zdroje():
     shell(f"pm uninstall {HRA}"); faze(1); start("--es go domu"); klepni("Nastavení"); cekej("Zdroje"); snimek("08-zdroje")
-    klepni("Přidat GitHub"); cekej("jméno účtu" if False else "Cizí aplikace nikdo nekontroluje")
+    klepni("Přidat GitHub"); cekej("Cizí aplikace nikdo nekontroluje")
     napis("a--b", True); cekej("nevypadá jako GitHub"); snimek("09-preklep")
     napis("neexistuje404", True); cekej("neexistuje404"); cekej("Tenhle účet na GitHubu není", 25)
     klepni("Odebrat neexistuje404"); cekej("!document.querySelector('[data-id=neexistuje404]')", js=True)
@@ -170,6 +174,12 @@ def fdroid():
     klepni("Nastavení"); klepni("css=[data-id=fd_fdroid]"); cekej("Tisíce svobodných"); klepni("Zpět"); cekej("!document.querySelector('#main').innerText.includes('Z F-Droidu')", js=True); pad()
 
 
+def nastaveni():
+    start("--es go domu"); klepni("Nastavení"); klepni("Světlý"); cekej("shownTheme=='light'", js=True); klepni("Každou hodinu"); cekej("S.set.hours=='1'", js=True)
+    cekej("document.querySelector('.chip.on').innerText=='Každou hodinu'", js=True); start("--es go domu", cold=True); cekej("shownTheme=='light'&&S.set.hours=='1'", js=True); snimek("17-svetly")
+    klepni("Nastavení"); klepni("Tmavý"); cekej("shownTheme=='dark'", js=True); pad()
+
+
 def limit():
     faze(4); shell(f"pm clear {PKG}"); prava(); start(); cekej("Alchymie", 30); start("--es go app/alchymie"); cekej("1.0.3"); shell("input keyevent 4"); cekej("Nejstahovanější"); snimek("17-limit"); pad()
 
@@ -181,7 +191,7 @@ def prava():
 
 assert b"Success" in sh("install", "-r", "debug.apk", t=180); prava()
 for a in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): shell(f"settings put global {a} 0")
-shell("logcat -c"); casti = [zaklad, aktualizace, zdroje, fdroid, limit]
+shell("logcat -c"); casti = [zaklad, aktualizace, zdroje, nastaveni, fdroid, limit]
 for f in casti:
     try: f(); say("✔", f.__name__)
     except Exception as e:

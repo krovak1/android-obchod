@@ -92,9 +92,9 @@ final class Store {
     static boolean busy() { return busy.get(); }
 
     // ---------- nastavení ----------
-    static synchronized String set(String k, String def) { return db.optJSONObject("set").optString(k, def); }
-    static boolean on(String k, boolean def) { return "1".equals(set(k, def ? "1" : "0")); }
-    static synchronized void set(String k, Object v) { put(db.optJSONObject("set"), k, String.valueOf(v)); save(); }
+    static synchronized String get(String k, String def) { return db.optJSONObject("set").optString(k, def); }
+    static boolean on(String k, boolean def) { return "1".equals(get(k, def ? "1" : "0")); }
+    static synchronized void set(String k, String v) { put(db.optJSONObject("set"), k, v); save(); }
 
     static void rate(String id, int stars, String text) {
         synchronized (Store.class) {

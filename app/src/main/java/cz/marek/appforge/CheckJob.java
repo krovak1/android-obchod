@@ -22,7 +22,7 @@ public class CheckJob extends JobService {
     static void plan(Context c, boolean again) {
         JobScheduler s = c.getSystemService(JobScheduler.class);
         long h;
-        try { h = Long.parseLong(Store.set("hours", "6")); } catch (NumberFormatException e) { h = 6; }
+        try { h = Long.parseLong(Store.get("hours", "6")); } catch (NumberFormatException e) { h = 6; }
         if (h <= 0) { s.cancel(ID); return; }
         if (!again && s.getPendingJob(ID) != null) return;
         s.schedule(new JobInfo.Builder(ID, new ComponentName(c, CheckJob.class)).setPeriodic(h * Core.HOUR)
