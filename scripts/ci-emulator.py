@@ -199,6 +199,7 @@ def konce():
 assert b"Success" in sh("install", "-r", "debug.apk", t=180); prava()
 for a in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): shell(f"settings put global {a} 0")
 # Služby Google Play se v čerstvém emulátoru samy aktualizují a restartují a systém s nimi ukončí i obchod (DEPENDENCY DIED)
+shell("settings put global heads_up_notifications_enabled 0")      # „Zapněte Služby Google Play“ zakrývalo tlačítko Zpět
 print(shell("pm disable-user --user 0 com.google.android.gms"), shell("pm disable-user --user 0 com.android.vending")); time.sleep(3)
 shell("logcat -c"); casti = [zaklad, aktualizace, zdroje, nastaveni, fdroid, limit]
 for f in casti:
